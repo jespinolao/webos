@@ -309,6 +309,7 @@ void update_tick(float dt) {
   /* the check, once the start is over and calm: 8 s in, the splash gone, no film, no key for a moment */
   /* every start checks (one small request), then every 6 hours while the app stays open, 10 minutes after a check
      that got no answer; each when nothing plays and nothing is being pressed */
+  if (!U.started && getenv("SB_UPD_CHECK") == NULL) U.started = 1; /* (this fork: never checks for the official app's releases, whose install would replace it; SB_UPD_CHECK=1 still does) */
   if (!U.started && app_now() > 8 && app_splash_done && !player_open() && app_idle() > 1) { U.started = 1; nextAt = app_now() + 6 * 3600; forceCheck = 1; update_check(0); forceCheck = 0; }
   else if (U.started && nextAt && app_now() >= nextAt && !player_open() && app_idle() > 1 && U.state != UPD_CHECKING && U.state != UPD_INSTALLING) { nextAt = app_now() + 6 * 3600; forceCheck = 1; update_check(0); forceCheck = 0; }
   if (pillPend && !player_open() && !U.pill && U.pa.v <= 0.001f) { pillPend = 0; pill_show(); }
