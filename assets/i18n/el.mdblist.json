@@ -7,6 +7,7 @@
  "The MDBList key is gone": "Το κλειδί του MDBList αφαιρέθηκε",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Σαρώστε με το τηλέφωνο και επικολλήστε το κλειδί API του MDBList. Η σελίδα λέει πού θα το βρείτε",
  "What you watch and mark now goes to MDBList too": "Ό,τι βλέπετε και σημειώνετε πηγαίνει πλέον και στο MDBList",
- "Paste your MDBList API key. Get one at": "Επικολλήστε το κλειδί API του MDBList. Πάρτε ένα από",
+ "This needs your MDBList API key. To get one, sign in at": "Χρειάζεται το κλειδί API του MDBList. Για να το πάρετε, συνδεθείτε στο",
+ "then open Preferences › API Access and copy the key.": "έπειτα ανοίξτε Preferences › API Access και αντιγράψτε το κλειδί.",
  "MDBList didn’t accept this key.": "Το MDBList δεν δέχτηκε αυτό το κλειδί."
 }

@@ -7,6 +7,7 @@
  "The MDBList key is gone": "Đã xóa khóa MDBList",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Quét bằng điện thoại và dán khóa API MDBList của bạn. Trang sẽ chỉ nơi lấy khóa",
  "What you watch and mark now goes to MDBList too": "Những gì bạn xem và đánh dấu giờ cũng được gửi tới MDBList",
- "Paste your MDBList API key. Get one at": "Dán khóa API MDBList của bạn. Lấy khóa tại",
+ "This needs your MDBList API key. To get one, sign in at": "Cần khóa API MDBList của bạn. Để lấy khóa, hãy đăng nhập tại",
+ "then open Preferences › API Access and copy the key.": "rồi mở Preferences › API Access và sao chép khóa.",
  "MDBList didn’t accept this key.": "MDBList không chấp nhận khóa này."
 }

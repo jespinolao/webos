@@ -7,6 +7,7 @@
  "The MDBList key is gone": "أُزيل مفتاح MDBList",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "امسح الرمز بهاتفك والصق مفتاح API الخاص بـ MDBList. تخبرك الصفحة من أين تحصل عليه",
  "What you watch and mark now goes to MDBList too": "ما تشاهده وتحدده يذهب الآن إلى MDBList أيضًا",
- "Paste your MDBList API key. Get one at": "الصق مفتاح API الخاص بـ MDBList. احصل على واحد من",
+ "This needs your MDBList API key. To get one, sign in at": "يلزم مفتاح API الخاص بـ MDBList. للحصول عليه، سجّل الدخول في",
+ "then open Preferences › API Access and copy the key.": "ثم افتح Preferences › API Access وانسخ المفتاح.",
  "MDBList didn’t accept this key.": "لم يقبل MDBList هذا المفتاح."
 }

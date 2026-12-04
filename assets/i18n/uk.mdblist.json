@@ -7,6 +7,7 @@
  "The MDBList key is gone": "Ключ MDBList видалено",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Відскануйте телефоном і вставте свій API-ключ MDBList. На сторінці сказано, де його взяти",
  "What you watch and mark now goes to MDBList too": "Те, що ви дивитеся й позначаєте, тепер іде і в MDBList",
- "Paste your MDBList API key. Get one at": "Вставте свій API-ключ MDBList. Отримати його можна на",
+ "This needs your MDBList API key. To get one, sign in at": "Потрібен ваш API-ключ MDBList. Щоб його отримати, увійдіть на",
+ "then open Preferences › API Access and copy the key.": "потім відкрийте Preferences › API Access і скопіюйте ключ.",
  "MDBList didn’t accept this key.": "MDBList не прийняв цей ключ."
 }

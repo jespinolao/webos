@@ -87,8 +87,8 @@ int main(void) {
   /* Unmarking removes from Trakt on: what Trakt has goes from its history, every play; hidden here meanwhile */
   snprintf(unmark, sizeof unmark, "true"); n0 = nr; tw_mark_movie("tt0000001", 0); { const Req *p = lastPost(); CHECK(nr == n0 + 1 && p && !strcmp(p->path, "/sync/history/remove") && strstr(p->body, "\"imdb\":\"tt0000001\"") && !tw_movie("tt0000001"), "removed from the history: %s", p ? p->body : "(none)"); }
   answer("/sync/history/remove", 200, "{}"); tw_mark_movie("tt0000001", 1); CHECK(tw_movie("tt0000001"), "marked again: shown");
-  n0 = nr; tw_mark_movie("tt0000005", 0); CHECK(nr == n0, "one Trakt hasn't: nothing removed");
-  int two[4] = { 1, 1, 1, 9 }; tw_mark_eps("tt0000002", two, 2, 0); { const Req *p = lastPost(); CHECK(nr == n0 + 1 && p && !strcmp(p->path, "/sync/history/remove") && strstr(p->body, "\"number\":1}") && !strstr(p->body, "\"number\":9"), "only the episodes Trakt has: %s", p ? p->body : "(none)"); }
+  n0 = nr; tw_mark_movie("tt0000005", 0); { const Req *p = lastPost(); CHECK(nr == n0 + 1 && p && strstr(p->body, "\"imdb\":\"tt0000005\""), "one Trakt's copy hasn't yet (marked a moment ago): removed all the same: %s", p ? p->body : "(none)"); } n0 = nr;
+  int two[4] = { 1, 1, 1, 9 }; tw_mark_eps("tt0000002", two, 2, 0); { const Req *p = lastPost(); CHECK(nr == n0 + 1 && p && !strcmp(p->path, "/sync/history/remove") && strstr(p->body, "\"number\":1}") && strstr(p->body, "\"number\":9}"), "every episode asked, Trakt's copy has it or not: %s", p ? p->body : "(none)"); }
   tw_mark_eps("tt0000002", one, 1, 1); tracking = 0; n0 = nr; tw_mark_movie("tt0000001", 0); CHECK(nr == n0, "tracking off: nothing removed"); tw_mark_movie("tt0000001", 1); tracking = 1; snprintf(unmark, sizeof unmark, "false");
   /* tracking off: nothing told to Trakt; marks switched off: none shown */
   tracking = 0; n0 = nr; tw_mark_movie("tt0000004", 1); CHECK(nr == n0, "tracking off: nothing added"); tracking = 1;

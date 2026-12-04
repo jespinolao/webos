@@ -7,6 +7,7 @@
  "The MDBList key is gone": "Cheia MDBList a fost eliminată",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Scanează cu telefonul și lipește cheia ta API MDBList. Pagina spune de unde o obții",
  "What you watch and mark now goes to MDBList too": "Ce vezi și marchezi ajunge acum și pe MDBList",
- "Paste your MDBList API key. Get one at": "Lipește cheia ta API MDBList. Obține una la",
+ "This needs your MDBList API key. To get one, sign in at": "Este nevoie de cheia ta API MDBList. Pentru a o obține, conectează-te pe",
+ "then open Preferences › API Access and copy the key.": "apoi deschide Preferences › API Access și copiază cheia.",
  "MDBList didn’t accept this key.": "MDBList nu a acceptat această cheie."
 }

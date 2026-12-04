@@ -7,6 +7,7 @@
  "The MDBList key is gone": "Klíč MDBList byl odebrán",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Naskenujte telefonem a vložte svůj API klíč MDBList. Stránka řekne, kde ho získat",
  "What you watch and mark now goes to MDBList too": "Co sledujete a označíte, teď jde i na MDBList",
- "Paste your MDBList API key. Get one at": "Vložte svůj API klíč MDBList. Získáte ho na",
+ "This needs your MDBList API key. To get one, sign in at": "Je potřeba váš API klíč MDBList. Získáte ho po přihlášení na",
+ "then open Preferences › API Access and copy the key.": "pak otevřete Preferences › API Access a klíč zkopírujte.",
  "MDBList didn’t accept this key.": "MDBList tento klíč nepřijal."
 }

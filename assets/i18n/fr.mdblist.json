@@ -7,6 +7,7 @@
  "The MDBList key is gone": "La clé MDBList a été supprimée",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Scannez avec votre téléphone et collez votre clé API MDBList. La page indique où l’obtenir",
  "What you watch and mark now goes to MDBList too": "Ce que vous regardez et marquez va désormais aussi sur MDBList",
- "Paste your MDBList API key. Get one at": "Collez votre clé API MDBList. Obtenez-en une sur",
+ "This needs your MDBList API key. To get one, sign in at": "Il faut votre clé API MDBList. Pour l’obtenir, connectez-vous sur",
+ "then open Preferences › API Access and copy the key.": "puis ouvrez Preferences › API Access et copiez la clé.",
  "MDBList didn’t accept this key.": "MDBList n’a pas accepté cette clé."
 }

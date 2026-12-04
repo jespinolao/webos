@@ -7,6 +7,7 @@
  "The MDBList key is gone": "Az MDBList-kulcs eltávolítva",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Olvasd be a telefonoddal, és illeszd be az MDBList API-kulcsodat. Az oldal megmondja, hol szerezheted be",
  "What you watch and mark now goes to MDBList too": "Amit nézel és megjelölsz, mostantól az MDBListre is kerül",
- "Paste your MDBList API key. Get one at": "Illeszd be az MDBList API-kulcsodat. Itt szerezhetsz:",
+ "This needs your MDBList API key. To get one, sign in at": "Ehhez az MDBList API-kulcsod kell. Megszerzéséhez jelentkezz be itt:",
+ "then open Preferences › API Access and copy the key.": "majd nyisd meg a Preferences › API Access részt, és másold ki a kulcsot.",
  "MDBList didn’t accept this key.": "Az MDBList nem fogadta el ezt a kulcsot."
 }

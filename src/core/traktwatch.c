@@ -196,19 +196,20 @@ static void on_removed(int st, const unsigned char *b, size_t n, void *ud) { (vo
   else fprintf(stderr, "[trakt] the history not removed from (%d)\n", st); }
 void tw_mark_movie(const char *id, int on) {
   if (!tw_on() || !is_tt(id)) return;
-  if (!on) { if (!find_m(id)) return; hide_set(id, 1); /* hidden here; removed from Trakt only when asked to */
-    if (!may_remove()) return;
+  if (!on) { if (find_m(id)) hide_set(id, 1); /* hidden here; removed from Trakt only when asked to */
+    if (!may_remove()) return; /* (asked: sent even when Trakt's copy here hasn't it yet, as one marked a moment ago) */
     cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "movies"), *m = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(m, "ids");
     cJSON_AddStringToObject(ids, "imdb", id); cJSON_AddItemToArray(ms, m); scrobble_post("/sync/history/remove", o, on_removed, NULL); return; }
   if (hidden_at(id)) hide_set(id, 0);
   if (!may_add() || find_m(id)) return; /* (Trakt has it: a second play would count it twice) */
   cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "movies"), *m = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(m, "ids");
   cJSON_AddStringToObject(ids, "imdb", id); cJSON_AddItemToArray(ms, m); scrobble_post("/sync/history", o, on_added, NULL); }
-/* the episodes to add (those Trakt hasn't) or to remove (those it has), to the history in one call; none: nothing sent */
+/* the episodes to add (those Trakt hasn't) or to remove (every one asked: Trakt's copy here may not have one marked a
+   moment ago yet, and one it hasn't is no harm), to the history in one call; none: nothing sent */
 static void eps_post(const char *showId, const TwS *s, const int *se, int n, int remove) {
   cJSON *o = cJSON_CreateObject(), *shows = cJSON_AddArrayToObject(o, "shows"), *sh = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(sh, "ids"), *seasons = cJSON_AddArrayToObject(sh, "seasons"); int added = 0;
   cJSON_AddStringToObject(ids, "imdb", showId);
-  for (int i = 0; i < n; i++) { int sn = se[2 * i], en = se[2 * i + 1]; if (sn < 0 || en < 0 || (ep_at(s, sn, en) >= 0) != remove) continue; /* (to add: Trakt has it; to remove: Trakt hasn't) */
+  for (int i = 0; i < n; i++) { int sn = se[2 * i], en = se[2 * i + 1]; if (sn < 0 || en < 0 || (!remove && ep_at(s, sn, en) >= 0)) continue; /* (to add: Trakt has it) */
     cJSON *sea = NULL, *x; cJSON_ArrayForEach(x, seasons) if ((int)js_num(x, "number", -1) == sn) { sea = x; break; }
     if (!sea) { sea = cJSON_CreateObject(); cJSON_AddNumberToObject(sea, "number", sn); cJSON_AddArrayToObject(sea, "episodes"); cJSON_AddItemToArray(seasons, sea); }
     cJSON *e = cJSON_CreateObject(); cJSON_AddNumberToObject(e, "number", en); cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(sea, "episodes"), e); added++; }
