@@ -45,7 +45,18 @@ static const char *F_IC[NF] = { "lib_all", "lib_movie", "lib_series", "lib_coll"
 static const char *S_KEY[4] = { "added", "watched", "az", "year" };
 static const char *S_LB[4] = { "Recently added", "Recently watched", "A\xe2\x80\x93Z", "Newest" };
 
-typedef struct { Item it; int year, cw, done, ask, hist, started; double added, seen; float pct, left; char poster[512]; char ckey[24]; int nIn, nAll, det; } LibIt; /* ckey: a collection's card (nIn: its films in the Library; det: its own pictures and words in) */ /* poster: the address the card draws */
+typedef struct { Item it; int year, cw, done, ask, hist, started, kept; double added, seen; float pct, left; char poster[512]; char ckey[24]; int nIn, nAll, det; } LibIt; /* ckey: a collection's card (nIn: its films in the Library; det: its own pictures and words in) */ /* poster: the address the card draws */
+/* (this fork) a show's Watched as last worked out from its episodes, kept ("libSerDone": {id: 0/1}): its episode list
+   lives in a 40 MB cache the pictures share and is soon pushed out, and without it a fully watched show counted as Not
+   watched until its list came back, one every 0.3 s: the Library's counts climbed each time it opened. The kept answer
+   shows at once; the list is still asked for, and the answer moves only if it changed */
+static int done_kept(const char *id) { const cJSON *v = cJSON_GetObjectItemCaseSensitive(store_node("libSerDone"), id); return cJSON_IsNumber(v) ? (v->valueint ? 1 : 0) : -1; }
+static void done_keep(const char *id, int d) {
+  if (done_kept(id) == (d ? 1 : 0)) return;
+  cJSON *n = store_node("libSerDone"), *c = cJSON_IsObject(n) ? cJSON_Duplicate(n, 1) : cJSON_CreateObject(); if (!c) return;
+  cJSON_DeleteItemFromObjectCaseSensitive(c, id); cJSON_AddNumberToObject(c, id, d ? 1 : 0);
+  while (cJSON_GetArraySize(c) > 2000) cJSON_DeleteItemFromArray(c, 0);
+  store_set_node("libSerDone", c); }
 /* the head's words: its facts (they can come a moment later than the title, then they crossfade in place); mp and
    lftW: the meta line and the time left, measured when the facts are made */
 typedef struct { int left; float pct; char meta[200], gen[200], bits[120], lft[80], desc[1024]; int measured; float lftW; MetaParts mp; } Facts;
@@ -88,7 +99,9 @@ static void load(void) {
     o->added = iso_ms(cJSON_GetObjectItemCaseSensitive(x, "_ctime")); if (!o->added) o->added = iso_ms(cJSON_GetObjectItemCaseSensitive(x, "_mtime"));
     o->seen = iso_ms(cJSON_GetObjectItemCaseSensitive(st, "lastWatched"));
     CwInfo ci; o->cw = lib_cw_info(it, &ci) && !notify_cw_hidden(x, 0); /* (dismissed by hand: not In progress) */ if (o->cw) { o->pct = ci.pct; o->left = ci.leftMin; it->progress = ci.pct; it->left = ci.leftMin; }
-    o->done = lib_item_watched(it); o->started = !strcmp(it->type, "series") && lib_series_started(x); /* (episodes of it watched: In progress until every aired one is) */
+    o->done = lib_item_watched(it); o->kept = 0;
+    if (!strcmp(it->type, "series")) { if (lib_series_meta_known(it->id)) done_keep(it->id, o->done); else { int k = done_kept(it->id); if (k >= 0 && k != o->done) { o->done = k; o->kept = 1; } } } /* (this fork) */
+    o->started = !strcmp(it->type, "series") && lib_series_started(x); /* (episodes of it watched: In progress until every aired one is) */
     sb_poster_of(it, o->poster, sizeof o->poster);
   }
   L.nreal = L.nall;
@@ -285,12 +298,12 @@ static void fill_tick(void) {
   if (!L.built) return;
   if (fillDirty) { fillDirty = 0; int moved = 0;
     for (int j = 0; j < L.nreal; j++) { LibIt *o = &L.all[j]; if (o->ask != 1 || !lib_series_meta_known(o->it.id)) continue;
-      o->ask = 2; int d = lib_item_watched(&o->it); if (d != o->done) { o->done = d; moved = 1; } }
+      o->ask = 2; int d = lib_item_watched(&o->it); done_keep(o->it.id, d); o->kept = 0; if (d != o->done) { o->done = d; moved = 1; } }
     if (moved) { char fid[SB_ID] = ""; const LibIt *f = at(L.idx); if (f) snprintf(fid, sizeof fid, "%s", f->it.id); int had = L.n; render(); if (had) L.gridIn.on = 0;
       L.idx = L.n ? (L.idx < L.n ? L.idx : L.n - 1) : 0; for (int i = 0; fid[0] && i < L.n; i++) if (!strcmp(at(i)->it.id, fid)) { L.idx = i; break; }
       if (!L.n) { L.zone = 0; L.ri = L.tab; } paint(); } }
   if (app_now() < fillNext) return;
-  for (int j = 0; j < L.nreal; j++) { LibIt *o = &L.all[j]; if (o->ask || o->done || strcmp(o->it.type, "series")) continue; o->ask = 2;
+  for (int j = 0; j < L.nreal; j++) { LibIt *o = &L.all[j]; if (o->ask || (o->done && !o->kept) || strcmp(o->it.type, "series")) continue; o->ask = 2;
     if ((!js_str(js_obj(lib_get(o->it.id), "state"), "watched", "")[0] && !tw_show_known(o->it.id)) || lib_series_meta_known(o->it.id)) continue; /* (this fork: one watched on Trakt or MDBList alone too) */
     o->ask = 1; fillNext = app_now() + 0.3; sb_meta("series", o->it.id, on_fill_meta, NULL); return; }
 }

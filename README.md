@@ -28,6 +28,8 @@
 > | Dolby Vision 8 films: a Dolby Vision try in HLS that ran ahead of real time and still showed nothing now counts as "this TV can't" (before, a heavy remux was always judged "source too slow", so every such film waited 25 s more before playing) | this fork only |
 > | Embedded subtitles: a name all tracks share (a release group's tag, "BTM") gives way to the language; two alike are numbered. A track with under a quarter of the lines of another in its language (by the file's index) is taken as forced, so the full one is chosen | this fork only |
 > | A seek the TV never answers (no seekDone and no sign of moving on for 20 s, not paused): the film is loaded again there instead of a spinner for good | this fork only |
+> | Library counts: each show's Watched is kept as last worked out, so Watched / Not watched show at once instead of climbing each time the Library opens (a show's episode list lives in a small cache the pictures push out) | this fork only |
+> | `tools/sync-upstream.sh`: brings a new official release into this branch, stopping at conflicts | this fork only |
 >
 > No builds are published here: build it yourself with `tools/build.sh webos` and your own keys (see below and `NOTICE-keys.md`). Everything else, including the rest of this README, is upstream's.
 
