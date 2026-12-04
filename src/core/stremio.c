@@ -755,6 +755,14 @@ static void ep_watched_raw(const cJSON *lit, const cJSON *videos, int *flags) {
   }
   const cJSON *we = js_arr(s, "watchedEpisodes"); if (we) { int k = 0; const cJSON *v; cJSON_ArrayForEach(v, videos) { if (k >= n) break; const cJSON *e; cJSON_ArrayForEach(e, we) if (cJSON_IsString(e) && !strcmp(e->valuestring, js_str(v, "id", ""))) flags[k] = 1; k++; } }
 }
+/* any episode marked watched, read from the bitfield alone (no episode list needed) */
+int lib_series_started(const cJSON *lit) {
+  const cJSON *s = js_obj(lit, "state"), *we = js_arr(s, "watchedEpisodes"); if (we && cJSON_GetArraySize(we)) return 1;
+  const char *str = js_str(s, "watched", ""), *b64 = strrchr(str, ':'); if (!b64) return 0;
+  unsigned char comp[4096], bytes[4096]; int cn = b64dec(b64 + 1, comp, sizeof comp); uLongf bn = sizeof bytes;
+  if (cn <= 0 || uncompress(bytes, &bn, comp, cn) != Z_OK) return 0;
+  for (uLongf i = 0; i < bn; i++) if (bytes[i]) return 1; return 0;
+}
 /* the show a library entry or an episode list is of ("tt123" from "tt123:1:2"); "" none */
 static void show_id_of(const cJSON *lit, const cJSON *videos, char *out, size_t cap) {
   const char *id = js_str(lit, "_id", ""); if (*id) { copy_str(out, cap, id); return; }
