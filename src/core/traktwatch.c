@@ -188,26 +188,38 @@ static void on_added(int st, const unsigned char *b, size_t n, void *ud) { (void
   if (st == 201 || st == 200) { fprintf(stderr, "[trakt] added to the history by hand\n"); if (W.nextAt > app_now() + AFTER_FILM) W.nextAt = app_now() + AFTER_FILM; } /* (read back soon: the marks then come from Trakt too) */
   else fprintf(stderr, "[trakt] the history not added to (%d)%s\n", st, st == 420 ? ": the account's limit" : ""); }
 static int may_add(void) { return tw_on() && scrobble_on(); } /* (tracking switched off: nothing told to Trakt) */
+/* unmarked by hand: hidden here; with Unmarking removes from Trakt on (off by default), taken off Trakt's history
+   too, every play of it, so other apps and services stop counting it */
+static int may_remove(void) { return may_add() && !strcmp(store_get("traktUnmark", "false"), "true"); }
+static void on_removed(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; (void)ud;
+  if (st == 200 || st == 201) { fprintf(stderr, "[trakt] removed from the history by hand\n"); if (W.nextAt > app_now() + AFTER_FILM) W.nextAt = app_now() + AFTER_FILM; } /* (read back soon: then gone from Trakt's copy too) */
+  else fprintf(stderr, "[trakt] the history not removed from (%d)\n", st); }
 void tw_mark_movie(const char *id, int on) {
   if (!tw_on() || !is_tt(id)) return;
-  if (!on) { if (find_m(id)) hide_set(id, 1); return; } /* never removed from Trakt: hidden here */
+  if (!on) { if (!find_m(id)) return; hide_set(id, 1); /* hidden here; removed from Trakt only when asked to */
+    if (!may_remove()) return;
+    cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "movies"), *m = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(m, "ids");
+    cJSON_AddStringToObject(ids, "imdb", id); cJSON_AddItemToArray(ms, m); scrobble_post("/sync/history/remove", o, on_removed, NULL); return; }
   if (hidden_at(id)) hide_set(id, 0);
   if (!may_add() || find_m(id)) return; /* (Trakt has it: a second play would count it twice) */
   cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "movies"), *m = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(m, "ids");
   cJSON_AddStringToObject(ids, "imdb", id); cJSON_AddItemToArray(ms, m); scrobble_post("/sync/history", o, on_added, NULL); }
-void tw_mark_eps(const char *showId, const int *se, int n, int on) {
-  if (!tw_on() || !is_tt(showId) || n <= 0) return; const TwS *s = find_s(showId); char key[48];
-  if (!on) { for (int i = 0; i < n; i++) if (ep_at(s, se[2 * i], se[2 * i + 1]) >= 0) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); hide_set(key, 1); } return; }
-  for (int i = 0; i < n; i++) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); if (hidden_at(key)) hide_set(key, 0); }
-  if (!may_add()) return;
+/* the episodes to add (those Trakt hasn't) or to remove (those it has), to the history in one call; none: nothing sent */
+static void eps_post(const char *showId, const TwS *s, const int *se, int n, int remove) {
   cJSON *o = cJSON_CreateObject(), *shows = cJSON_AddArrayToObject(o, "shows"), *sh = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(sh, "ids"), *seasons = cJSON_AddArrayToObject(sh, "seasons"); int added = 0;
   cJSON_AddStringToObject(ids, "imdb", showId);
-  for (int i = 0; i < n; i++) { int sn = se[2 * i], en = se[2 * i + 1]; if (sn < 0 || en < 0 || ep_at(s, sn, en) >= 0) continue; /* (Trakt has it) */
+  for (int i = 0; i < n; i++) { int sn = se[2 * i], en = se[2 * i + 1]; if (sn < 0 || en < 0 || (ep_at(s, sn, en) >= 0) != remove) continue; /* (to add: Trakt has it; to remove: Trakt hasn't) */
     cJSON *sea = NULL, *x; cJSON_ArrayForEach(x, seasons) if ((int)js_num(x, "number", -1) == sn) { sea = x; break; }
     if (!sea) { sea = cJSON_CreateObject(); cJSON_AddNumberToObject(sea, "number", sn); cJSON_AddArrayToObject(sea, "episodes"); cJSON_AddItemToArray(seasons, sea); }
     cJSON *e = cJSON_CreateObject(); cJSON_AddNumberToObject(e, "number", en); cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(sea, "episodes"), e); added++; }
   cJSON_AddItemToArray(shows, sh); if (!added) { cJSON_Delete(o); return; }
-  scrobble_post("/sync/history", o, on_added, NULL); }
+  scrobble_post(remove ? "/sync/history/remove" : "/sync/history", o, remove ? on_removed : on_added, NULL); }
+void tw_mark_eps(const char *showId, const int *se, int n, int on) {
+  if (!tw_on() || !is_tt(showId) || n <= 0) return; const TwS *s = find_s(showId); char key[48];
+  if (!on) { for (int i = 0; i < n; i++) if (ep_at(s, se[2 * i], se[2 * i + 1]) >= 0) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); hide_set(key, 1); }
+    if (may_remove()) eps_post(showId, s, se, n, 1); return; } /* (removed from Trakt only when asked to) */
+  for (int i = 0; i < n; i++) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); if (hidden_at(key)) hide_set(key, 0); }
+  if (may_add()) eps_post(showId, s, se, n, 0); }
 int tw_plays(const TwPlay **out) { *out = PB; return tw_cw_on() ? npb : 0; }
 const TwPlay *tw_play_of(const char *id) { if (!tw_cw_on() || !id) return NULL; for (int i = 0; i < npb; i++) if (!strcmp(PB[i].id, id)) return &PB[i]; return NULL; } /* (newest first: the first is the newest) */
 static void on_play_deleted(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; (void)ud; fprintf(stderr, "[trakt] a paused position %s (%d)\n", st == 204 || st == 200 ? "deleted" : "not deleted, hidden here", st); }

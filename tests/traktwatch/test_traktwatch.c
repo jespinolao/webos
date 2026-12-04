@@ -13,14 +13,14 @@ void profiles_person_file(const char *base, char *out, size_t cap) { snprintf(ou
 #include <unistd.h>
 
 /* ---- stand-ins ---- */
-static int state = TRAKT_LINKED, tracking = 1, playing; static double clk = 100; static char dataDir[200], marks[8] = "true", cwSet[8] = "false"; static cJSON *root;
+static int state = TRAKT_LINKED, tracking = 1, playing; static double clk = 100; static char dataDir[200], marks[8] = "true", cwSet[8] = "false", unmark[8] = "false"; static cJSON *root;
 int scrobble_state(void) { return state; }
 int scrobble_on(void) { return state == TRAKT_LINKED && tracking; }
 double app_now(void) { return clk; }
 int player_open(void) { return playing; }
 void plat_thread_background(int n) { (void)n; }
 const char *store_data_dir(void) { return dataDir; }
-const char *store_get(const char *k, const char *d) { return !strcmp(k, "traktMarks") ? marks : !strcmp(k, "traktCw") ? cwSet : d; }
+const char *store_get(const char *k, const char *d) { return !strcmp(k, "traktMarks") ? marks : !strcmp(k, "traktCw") ? cwSet : !strcmp(k, "traktUnmark") ? unmark : d; }
 cJSON *store_node(const char *k) { return cJSON_GetObjectItemCaseSensitive(root, k); }
 void store_set_node(const char *k, cJSON *n) { cJSON_DeleteItemFromObjectCaseSensitive(root, k); cJSON_AddItemToObject(root, k, n); }
 void store_remove(const char *k) { cJSON_DeleteItemFromObjectCaseSensitive(root, k); }
@@ -84,6 +84,12 @@ int main(void) {
   int se[6] = { 1, 1, 1, 2, 1, 3 }; tw_mark_eps("tt0000002", se, 3, 1); { const Req *p = lastPost(); CHECK(p && strstr(p->body, "\"number\":2") && strstr(p->body, "\"number\":3") && !strstr(p->body, "\"number\":1}"), "only the missing episodes: %s", p ? p->body : "(none)"); }
   n0 = nr; int one[2] = { 1, 1 }; tw_mark_eps("tt0000002", one, 1, 1); CHECK(nr == n0, "all on Trakt: nothing sent");
   tw_mark_eps("tt0000002", one, 1, 0); CHECK(!tw_ep("tt0000002", 1, 1) && nr == n0, "an episode unmarked: hidden, nothing sent"); tw_mark_eps("tt0000002", one, 1, 1); CHECK(tw_ep("tt0000002", 1, 1), "and shown again");
+  /* Unmarking removes from Trakt on: what Trakt has goes from its history, every play; hidden here meanwhile */
+  snprintf(unmark, sizeof unmark, "true"); n0 = nr; tw_mark_movie("tt0000001", 0); { const Req *p = lastPost(); CHECK(nr == n0 + 1 && p && !strcmp(p->path, "/sync/history/remove") && strstr(p->body, "\"imdb\":\"tt0000001\"") && !tw_movie("tt0000001"), "removed from the history: %s", p ? p->body : "(none)"); }
+  answer("/sync/history/remove", 200, "{}"); tw_mark_movie("tt0000001", 1); CHECK(tw_movie("tt0000001"), "marked again: shown");
+  n0 = nr; tw_mark_movie("tt0000005", 0); CHECK(nr == n0, "one Trakt hasn't: nothing removed");
+  int two[4] = { 1, 1, 1, 9 }; tw_mark_eps("tt0000002", two, 2, 0); { const Req *p = lastPost(); CHECK(nr == n0 + 1 && p && !strcmp(p->path, "/sync/history/remove") && strstr(p->body, "\"number\":1}") && !strstr(p->body, "\"number\":9"), "only the episodes Trakt has: %s", p ? p->body : "(none)"); }
+  tw_mark_eps("tt0000002", one, 1, 1); tracking = 0; n0 = nr; tw_mark_movie("tt0000001", 0); CHECK(nr == n0, "tracking off: nothing removed"); tw_mark_movie("tt0000001", 1); tracking = 1; snprintf(unmark, sizeof unmark, "false");
   /* tracking off: nothing told to Trakt; marks switched off: none shown */
   tracking = 0; n0 = nr; tw_mark_movie("tt0000004", 1); CHECK(nr == n0, "tracking off: nothing added"); tracking = 1;
   snprintf(marks, sizeof marks, "false"); CHECK(!tw_movie("tt0000001") && !tw_ep("tt0000002", 1, 1) && !tw_on(), "switched off: no marks"); snprintf(marks, sizeof marks, "true");

@@ -184,6 +184,7 @@ static int trakt_opts(void) {
   if (!trakt_client_id()[0] && st != TRAKT_LINKED) return 0; /* (no client id: the card says so, and OK adds one) */
   if (st == TRAKT_LINKED) { set_s(&traktS[n++], "traktScrobble", "Track what you watch on Trakt", "", OO, 2, "true");
     set_s(&traktS[n++], "traktMarks", "Watched marks from Trakt", "What you watched anywhere shows as watched here. Marking by hand adds it to Trakt", OO, 2, "true");
+    set_s(&traktS[n++], "traktUnmark", "Unmarking removes from Trakt", "Off: only hidden here. On: every play of it leaves your Trakt history", OO, 2, "false");
     set_s(&traktS[n++], "traktCw", "Continue Watching from Trakt", "What you paused in other apps, to carry on here", OO, 2, "true");
     if (!traktrows_official()) set_s(&traktS[n++], "traktRows", "Trakt rows on Home", "History, Watchlist and Recommendations, for films and series", OO, 2, "true"); /* (the account's own Trakt addon gives them: no second set, no switch) */
     set_act(&traktS[n], "__traktUnlink", "Disconnect Trakt", ""); traktS[n].danger = 1; n++; }
