@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 /* ---- stand-ins ---- */
 static char dataDir[200], person[16] = ""; static int (*phoneFn)(const char *); static int userStatus = 200;
@@ -33,6 +34,7 @@ int main(void) {
   unsigned g = mdblist_generation(); userStatus = 403; CHECK(!phoneFn(" " KEY " ") && !mdblist_on() && !has("mdblist.key"), "a key MDBList refuses: not kept");
   CHECK(!phoneFn("short") && !phoneFn("abc-defghij0123456789"), "not a key: refused before MDBList is asked");
   userStatus = 200; CHECK(phoneFn(" " KEY "\n") && has("mdblist.key"), "a key MDBList takes: kept");
+  { char kp[300]; struct stat st; snprintf(kp, sizeof kp, "%s/mdblist.key", dataDir); CHECK(!stat(kp, &st) && (st.st_mode & 077) == 0, "the key file: the app's alone (%o)", (unsigned)(st.st_mode & 0777)); }
   CHECK(mdblist_on() && mdblist_generation() != g, "on once the TV looks, the generation moved");
   /* playback: the queue, one call at a time, in MDBList's shape */
   mdblist_scrobble("start", mv); mdblist_tick();
