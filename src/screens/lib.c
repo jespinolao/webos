@@ -5,6 +5,7 @@
 #include "screens/board.h"
 #include "screens/btrailer.h"
 #include "screens/lib.h"
+#include "core/traktwatch.h"
 #include "core/keys.h"
 #include "core/i18n.h"
 #include "core/json.h"
@@ -290,7 +291,7 @@ static void fill_tick(void) {
       if (!L.n) { L.zone = 0; L.ri = L.tab; } paint(); } }
   if (app_now() < fillNext) return;
   for (int j = 0; j < L.nreal; j++) { LibIt *o = &L.all[j]; if (o->ask || o->done || strcmp(o->it.type, "series")) continue; o->ask = 2;
-    if (!js_str(js_obj(lib_get(o->it.id), "state"), "watched", "")[0] || lib_series_meta_known(o->it.id)) continue;
+    if ((!js_str(js_obj(lib_get(o->it.id), "state"), "watched", "")[0] && !tw_show_known(o->it.id)) || lib_series_meta_known(o->it.id)) continue; /* (this fork: one watched on Trakt or MDBList alone too) */
     o->ask = 1; fillNext = app_now() + 0.3; sb_meta("series", o->it.id, on_fill_meta, NULL); return; }
 }
 static void tick(float dt) {

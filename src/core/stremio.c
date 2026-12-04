@@ -38,7 +38,9 @@ static void now_iso(char *out, size_t cap) { time_t t = time(NULL); struct tm tm
 static double tms(const cJSON *v) { /* _mtime as epoch ms or ISO text */
   if (cJSON_IsNumber(v)) return v->valuedouble;
   if (cJSON_IsString(v) && v->valuestring) { struct tm tm; memset(&tm, 0, sizeof tm); int ms = 0;
-    if (sscanf(v->valuestring, "%d-%d-%dT%d:%d:%d.%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour, &tm.tm_min, &tm.tm_sec, &ms) >= 6) {
+    int fr = 0; if (sscanf(v->valuestring, "%d-%d-%dT%d:%d:%d.%n", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour, &tm.tm_min, &tm.tm_sec, &fr) >= 6) {
+      /* (this fork) the fraction as milliseconds, whatever its digits: ".267508" (microseconds, as some apps write) is 267 ms, not 267508 */
+      if (fr > 0) { const char *f = v->valuestring + fr; for (int d = 0; d < 3; d++) { ms *= 10; if (*f >= '0' && *f <= '9') ms += *f++ - '0'; } }
       tm.tm_year -= 1900; tm.tm_mon -= 1; return (double)timegm(&tm) * 1000 + ms; } }
   return 0;
 }
