@@ -26,6 +26,7 @@
 > | Home: two MDBList Watchlist rows (films, series) when a key is in | this fork only |
 > | Title page: Watched, the marks (Love / Like / Not for me) and a Rating button apart. Rating opens ten stars (the real 1-10 scale of MDBList and Trakt): Left / Right to pick, OK sends; your MDBList ratings shown | this fork only |
 > | Dolby Vision 8 films: a Dolby Vision try in HLS that ran ahead of real time and still showed nothing now counts as "this TV can't" (before, a heavy remux was always judged "source too slow", so every such film waited 25 s more before playing) | this fork only |
+> | Embedded subtitles: a name all tracks share (a release group's tag, "BTM") gives way to the language; two alike are numbered. A track with under a quarter of the lines of another in its language (by the file's index) is taken as forced, so the full one is chosen | this fork only |
 >
 > No builds are published here: build it yourself with `tools/build.sh webos` and your own keys (see below and `NOTICE-keys.md`). Everything else, including the rest of this README, is upstream's.
 
