@@ -133,10 +133,12 @@ void notify_dismiss(const char *id) {
 static cJSON *hide_node(const char *k) { cJSON *n = store_node(k); if (cJSON_IsObject(n)) return n; store_set_node(k, cJSON_CreateObject()); return store_node(k); }
 void notify_cw_dismiss(const Item *it) {
   cJSON *l = lib_get(it->id); if (!l) return; if (it->newEp) notify_dismiss(it->id); /* (its new episodes seen, as the official apps dismiss: synced) */
+  cJSON *s = cJSON_GetObjectItemCaseSensitive(l, "state"); /* its place rewound, as the official apps' Dismiss (RewindLibraryItem): synced, so no Resume left anywhere */
+  if (js_num(s, "timeOffset", 0) > 0) { cJSON_DeleteItemFromObjectCaseSensitive(s, "timeOffset"); cJSON_AddNumberToObject(s, "timeOffset", 0); lib_save(l); }
   cJSON *n = hide_node("cwHide"), *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "lw", js_str(js_obj(l, "state"), "lastWatched", "")); cJSON_AddNumberToObject(o, "at", (double)time(NULL));
   cJSON_DeleteItemFromObjectCaseSensitive(n, it->id); cJSON_AddItemToObject(n, it->id, o);
   double now = (double)time(NULL); cJSON *e = n->child; while (e) { cJSON *nx = e->next; if (now - js_num(e, "at", 0) > 400 * 86400.0) cJSON_Delete(cJSON_DetachItemViaPointer(n, e)); e = nx; } /* (a year on: forgotten) */
-  store_set_node("cwHide", n); fprintf(stderr, "[cw] dismissed %s\n", it->id);
+  store_set_node("cwHide", n); lib_invalidate(); fprintf(stderr, "[cw] dismissed %s\n", it->id); /* (the Library's In progress reads it too) */
 }
 int notify_cw_hidden(const cJSON *l, double newestNew) {
   const cJSON *o = cJSON_GetObjectItemCaseSensitive(store_node("cwHide"), js_str(l, "_id", "")); if (!o) return 0;
