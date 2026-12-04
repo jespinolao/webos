@@ -1,0 +1,12 @@
+{
+ "Watched history on MDBList": "Megnézett előzmények az MDBListen",
+ "What you watch and mark here goes to MDBList. OK to change the key": "Amit itt nézel és megjelölsz, az MDBListre kerül. OK a kulcs cseréjéhez",
+ "OK to add an MDBList API key from your phone": "OK MDBList API-kulcs hozzáadásához a telefonról",
+ "Remove the MDBList key": "MDBList-kulcs eltávolítása",
+ "Nothing more goes to MDBList": "Semmi sem kerül többé az MDBListre",
+ "The MDBList key is gone": "Az MDBList-kulcs eltávolítva",
+ "Scan with your phone and paste your MDBList API key. The page says where to get it": "Olvasd be a telefonoddal, és illeszd be az MDBList API-kulcsodat. Az oldal megmondja, hol szerezheted be",
+ "What you watch and mark now goes to MDBList too": "Amit nézel és megjelölsz, mostantól az MDBListre is kerül",
+ "Paste your MDBList API key. Get one at": "Illeszd be az MDBList API-kulcsodat. Itt szerezhetsz:",
+ "MDBList didn’t accept this key.": "Az MDBList nem fogadta el ezt a kulcsot."
+}

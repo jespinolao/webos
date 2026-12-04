@@ -1,0 +1,12 @@
+{
+ "Watched history on MDBList": "Sett-historikk på MDBList",
+ "What you watch and mark here goes to MDBList. OK to change the key": "Det du ser og markerer her, sendes til MDBList. OK for å endre nøkkelen",
+ "OK to add an MDBList API key from your phone": "OK for å legge til en MDBList API-nøkkel fra telefonen",
+ "Remove the MDBList key": "Fjern MDBList-nøkkelen",
+ "Nothing more goes to MDBList": "Ingenting sendes lenger til MDBList",
+ "The MDBList key is gone": "MDBList-nøkkelen er fjernet",
+ "Scan with your phone and paste your MDBList API key. The page says where to get it": "Skann med telefonen og lim inn MDBList API-nøkkelen din. Siden sier hvor du får den",
+ "What you watch and mark now goes to MDBList too": "Det du ser og markerer, sendes nå også til MDBList",
+ "Paste your MDBList API key. Get one at": "Lim inn MDBList API-nøkkelen din. Få en på",
+ "MDBList didn’t accept this key.": "MDBList godtok ikke denne nøkkelen."
+}

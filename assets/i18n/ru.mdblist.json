@@ -1,0 +1,12 @@
+{
+ "Watched history on MDBList": "История просмотров в MDBList",
+ "What you watch and mark here goes to MDBList. OK to change the key": "То, что вы смотрите и отмечаете здесь, уходит в MDBList. OK, чтобы сменить ключ",
+ "OK to add an MDBList API key from your phone": "OK, чтобы добавить API-ключ MDBList с телефона",
+ "Remove the MDBList key": "Удалить ключ MDBList",
+ "Nothing more goes to MDBList": "В MDBList больше ничего не отправляется",
+ "The MDBList key is gone": "Ключ MDBList удалён",
+ "Scan with your phone and paste your MDBList API key. The page says where to get it": "Отсканируйте телефоном и вставьте свой API-ключ MDBList. На странице сказано, где его взять",
+ "What you watch and mark now goes to MDBList too": "То, что вы смотрите и отмечаете, теперь уходит и в MDBList",
+ "Paste your MDBList API key. Get one at": "Вставьте свой API-ключ MDBList. Получить его можно на",
+ "MDBList didn’t accept this key.": "MDBList не принял этот ключ."
+}

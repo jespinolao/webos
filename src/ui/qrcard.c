@@ -144,3 +144,17 @@ void qrcard_show_trakt(void (*onClose)(int hasKey, void *ud), void *ud) {
   o.onClose = trakt_closed;
   qrcard_show(&o); tk.cb = onClose; tk.ud = ud; tk.gen = trakt_generation();
 }
+/* Settings > Keys > Watched history on MDBList: the MDBList key page; onClose(hasKey, ud) once it is closed */
+#include "core/mdblist.h"
+static struct { void (*cb)(int, void *); void *ud; unsigned gen; } mk;
+static int mdblist_check(void *ud) { (void)ud; return mdblist_on() && mdblist_generation() != mk.gen; }
+static void mdblist_closed(void *ud) { (void)ud; void (*cb)(int, void *) = mk.cb; mk.cb = NULL; if (cb) cb(mdblist_on(), mk.ud); }
+void qrcard_show_mdblist(void (*onClose)(int hasKey, void *ud), void *ud) {
+  mdblist_on(); /* the MDBList side ready to take the key from the phone */
+  char url[600]; httpd_url("/mdblist", url, sizeof url);
+  QrCardOpts o; memset(&o, 0, sizeof o);
+  o.title = T("Watched history on MDBList"); o.sub = T("Scan with your phone and paste your MDBList API key. The page says where to get it"); o.url = url;
+  o.check = mdblist_check; o.doneTitle = T("Key saved"); o.doneSub = T("What you watch and mark now goes to MDBList too"); o.doneHold = 1.6f;
+  o.onClose = mdblist_closed;
+  qrcard_show(&o); mk.cb = onClose; mk.ud = ud; mk.gen = mdblist_generation();
+}

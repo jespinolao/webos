@@ -16,6 +16,7 @@ static char dataDir[256], setting[16] = "true", client[80] = "0123456789abcdef01
 const char *store_data_dir(void) { return dataDir; }
 const char *store_get(const char *k, const char *d) { return !strcmp(k, "traktScrobble") ? setting : d; }
 const char *trakt_client_id(void) { return client; }
+int mdblist_on(void) { return 0; } void mdblist_tick(void) {} void mdblist_scrobble(const char *k, const cJSON *b) { (void)k; (void)b; } /* (MDBList: tests/mdblist) */
 static char acctId[32] = "acct1"; /* the Stremio account signed in ("" signed out) */
 int sb_signed_in(void) { return acctId[0] != 0; }
 const char *sb_user_id(void) { return acctId; }

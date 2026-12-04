@@ -1,0 +1,12 @@
+{
+ "Watched history on MDBList": "Gesehen-Verlauf auf MDBList",
+ "What you watch and mark here goes to MDBList. OK to change the key": "Was du hier schaust und markierst, geht an MDBList. OK, um den Schlüssel zu ändern",
+ "OK to add an MDBList API key from your phone": "OK, um einen MDBList-API-Schlüssel vom Handy hinzuzufügen",
+ "Remove the MDBList key": "MDBList-Schlüssel entfernen",
+ "Nothing more goes to MDBList": "Nichts geht mehr an MDBList",
+ "The MDBList key is gone": "Der MDBList-Schlüssel ist entfernt",
+ "Scan with your phone and paste your MDBList API key. The page says where to get it": "Mit dem Handy scannen und deinen MDBList-API-Schlüssel einfügen. Die Seite sagt, wo es ihn gibt",
+ "What you watch and mark now goes to MDBList too": "Was du schaust und markierst, geht jetzt auch an MDBList",
+ "Paste your MDBList API key. Get one at": "Füge deinen MDBList-API-Schlüssel ein. Einen bekommst du auf",
+ "MDBList didn’t accept this key.": "MDBList hat diesen Schlüssel nicht akzeptiert."
+}
