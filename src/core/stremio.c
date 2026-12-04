@@ -180,6 +180,7 @@ int sb_home_defs(CatalogDef *out, int max) {
       { "Top Rated · Movies", "movie", CINEMETA "/catalog/movie/imdbRating", "cin_m_ir" }, { "Top Rated · Series", "series", CINEMETA "/catalog/series/imdbRating", "cin_s_ir" } };
     for (int i = 0; i < 4 && n < max; i++) def_set(&out[n++], defs[i][0], defs[i][1], defs[i][2], NULL, 1, defs[i][3]);
   }
+  n += mdbrows_defs(out + n, max - n); /* (this fork: MDBList's Watchlist rows) */
   n += traktrows_defs(out + n, max - n); /* Trakt's rows last, as the official Trakt addon's come (none when the account has that addon) */
   return n;
 }
@@ -381,7 +382,7 @@ static void on_cat_job(int st, const unsigned char *b, size_t n, void *ud) { (vo
 static void on_cat_cached(int st, const unsigned char *b, size_t n, void *ud) { (void)st; (void)b; (void)n; CatJob *k = ud; CatReq *r = k->r;
   if (k->l) r->cb(k->l, 1, r->ud);
   if (k->age) { free(r->cachedJson); free(r); free(k); return; } /* (younger than the addon's cacheMaxAge: no request) */
-  free(k); big_asked(r->url, 1); if (traktrows_is(r->url)) traktrows_fetch(r->url, on_catalog, r); else net_get(r->url, on_catalog, r); }
+  free(k); big_asked(r->url, 1); if (traktrows_is(r->url)) traktrows_fetch(r->url, on_catalog, r); else if (mdbrows_is(r->url)) mdbrows_fetch(r->url, on_catalog, r); else net_get(r->url, on_catalog, r); }
 static void *cat_cached_run(void *a) { plat_thread_background(5); CatJob *k = a; CatReq *r = k->r;
   size_t cl; unsigned char *t = cache_read(r->key, 0, &cl);
   if (t) { cJSON *c = cJSON_Parse((const char *)t); if (cJSON_IsArray(c) && cJSON_GetArraySize(c)) { r->cachedJson = (char *)t; if (!r->force) k->l = list_from_metas(c, r->type, r->n); } else free(t); cJSON_Delete(c); }
@@ -396,6 +397,7 @@ void sb_catalog_url(const char *url, const char *type, int n, void (*cb)(ItemLis
   /* the addon's own cacheMaxAge: a copy younger than that is the answer (no request) */
   if (r->cachedJson) { char hk[620], cp[1200]; snprintf(hk, sizeof hk, "cah:%s", url); size_t hl; unsigned char *h = cache_read(hk, 0, &hl); long age = h ? atol((const char *)h) : 0; free(h);
     if (age > 0 && cache_file(r->key, age, cp, sizeof cp)) { free(r->cachedJson); free(r); return; } }
+  if (mdbrows_is(url)) { mdbrows_fetch(url, on_catalog, r); return; } /* (this fork: MDBList's rows, asked with the key) */
   if (traktrows_is(url)) { traktrows_fetch(url, on_catalog, r); return; } /* (Trakt's rows: asked of Trakt with the account's token, answered as an addon would) */
   net_get_timeout(url, 45000, on_catalog, r); /* (an addon that makes its lists on demand, AIOMetadata from TMDB, took more than the 20 s of other calls: the row stayed hidden) */
 }

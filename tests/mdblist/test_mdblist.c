@@ -17,6 +17,10 @@ void httpd_set_mdblist_handler(int (*fn)(const char *key)) { phoneFn = fn; }
 unsigned char *net_fetch_sync_hdr(const char *url, const char *h, size_t *len, int *status, int ms) { (void)h; (void)ms; *len = 0; *status = strstr(url, "/user?apikey=") ? userStatus : 404; return NULL; }
 typedef struct { char url[300], body[2000]; NetCb cb; void *ud; } Req; static Req R[64]; static int nr;
 unsigned net_post_hdr_t(const char *url, const char *body, const char *ct, const char *h, int ms, NetCb cb, void *ud) { Req *r = &R[nr++]; snprintf(r->url, sizeof r->url, "%s", url); snprintf(r->body, sizeof r->body, "%s", body); r->cb = cb; r->ud = ud; return 1; }
+/* the read back's: a thread, its answers handed back on the next frame (none here: the tests drive the queue and marks) */
+unsigned net_file(const char *p, NetCb cb, void *ud) { return 1; } int player_open(void) { return 0; } double app_now(void) { return 0; } void plat_thread_background(int n) {}
+static cJSON *nodes; cJSON *store_node(const char *k) { return cJSON_GetObjectItemCaseSensitive(nodes, k); } void store_set_node(const char *k, cJSON *n) { if (!nodes) nodes = cJSON_CreateObject(); cJSON_DeleteItemFromObjectCaseSensitive(nodes, k); cJSON_AddItemToObject(nodes, k, n); }
+const char *T(const char *x) { return x; } unsigned net_get(const char *u, NetCb cb, void *ud) { return 0; } /* (Home's rows: not driven here) */
 static void answer(int st) { Req *r = &R[nr - 1]; if (r->cb) { NetCb c = r->cb; r->cb = NULL; c(st, NULL, 0, r->ud); } }
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -49,6 +53,10 @@ int main(void) {
   CHECK(strstr(R[nr - 1].url, "/sync/watched/remove?apikey=") && !strcmp(R[nr - 1].body, "{\"shows\":[{\"ids\":{\"imdb\":\"tt0000002\"},\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":1},{\"number\":2}]},{\"number\":2,\"episodes\":[{\"number\":1}]}]}]}"), "episodes unmarked: %s", R[nr - 1].body);
   int n0 = nr; mdblist_mark("tmdb:123", NULL, 0, 1); CHECK(nr == n0 + 1 && strstr(R[nr - 1].body, "\"tmdb\":123"), "a TMDB id: %s", R[nr - 1].body);
   n0 = nr; mdblist_mark("kitsu:1", NULL, 0, 1); mdblist_mark("tt0000002", se, 0, 1); CHECK(nr == n0, "an id MDBList can't tell, or no episodes: nothing sent");
+  /* ratings (this fork): a mark as a rating, taken away when the mark goes */
+  n0 = nr; mdblist_rate("tt0000002", 1, 10); CHECK(nr == n0 + 1 && strstr(R[nr - 1].url, "/sync/ratings?apikey=" KEY) && !strcmp(R[nr - 1].body, "{\"shows\":[{\"ids\":{\"imdb\":\"tt0000002\"},\"rating\":10}]}"), "a show rated: %s", R[nr - 1].body);
+  mdblist_rate("tt0000001", 0, 0); CHECK(nr == n0 + 2 && strstr(R[nr - 1].url, "/sync/ratings/remove?apikey=") && !strcmp(R[nr - 1].body, "{\"movies\":[{\"ids\":{\"imdb\":\"tt0000001\"}}]}"), "a rating taken away: %s", R[nr - 1].body);
+  n0 = nr; mdblist_rate("kitsu:1", 0, 7); CHECK(nr == n0, "not an IMDb id: nothing sent");
   /* another person: their own key (none here); back: the first one's again */
   snprintf(person, sizeof person, "p1"); CHECK(!mdblist_on(), "another person: no key of theirs");
   put("mdblist-p1.key", KEY "\n"); snprintf(person, sizeof person, "p2"); mdblist_on(); snprintf(person, sizeof person, "p1"); CHECK(mdblist_on(), "a person's own file: read when they are in use");

@@ -22,6 +22,9 @@
 > | MDBList: what you watch and mark goes to your MDBList history (key from the phone, Settings › Keys) | [#153](https://github.com/stremio-origin/webos/pull/153) |
 > | Loading lines: only the ones that say what is happening (no jokes about the time, the TV or the remote). Store key `loadingJokes` = `"true"` brings them back | this fork only |
 > | No About page, no support card and no update check: they belong to the official app (its donations, Discord, and updates that would replace this fork) | this fork only |
+> | MDBList read back: its watched history marks cards and episodes, and its paused positions join Continue Watching (with Trakt's, or alone without Trakt) | this fork only |
+> | Home: two MDBList Watchlist rows (films, series) when a key is in | this fork only |
+> | Love / Like / Not for me become ratings 10 / 7 / 3 on MDBList and Trakt (taking the mark away takes the rating away) | this fork only |
 >
 > No builds are published here: build it yourself with `tools/build.sh webos` and your own keys (see below and `NOTICE-keys.md`). Everything else, including the rest of this README, is upstream's.
 

@@ -26,11 +26,12 @@ void     tw_mark_movie(const char *id, int on);
 void     tw_mark_eps(const char *showId, const int *se, int n, int on);
 /* Continue Watching from Trakt (Settings > Trakt): the account's paused positions (another app, another device), one
    entry a title shown with the library's, the newer position winning; dismissed here: deleted on Trakt too */
-typedef struct { long long pid; char id[16], vid[48], type[8], title[128]; float pct; long long at; } TwPlay; /* at: when paused (s); pct 0..1; vid: an episode's "tt..:s:e", a film's own id */
+typedef struct TwPlay { long long pid; char id[16], vid[48], type[8], title[128]; float pct; long long at; } TwPlay; /* at: when paused (s); pct 0..1; vid: an episode's "tt..:s:e", a film's own id */
 int      tw_cw_on(void);              /* connected and the setting on */
 int      tw_plays(const TwPlay **out); /* newest first (0 when off) */
 const TwPlay *tw_play_of(const char *id); /* a title's newest, NULL none */
 void     tw_play_drop(const char *id);  /* dismissed: each of the title's entries deleted on Trakt, gone here at once */
+void     tw_rate(const char *id, int series, int rating); /* (this fork) a rating 1-10 on Trakt, 0 taken away */
 void     tw_reload(void);             /* the person in use changed (profiles): theirs from their own file */
 void     tw_forget(void);             /* another connection: the account's marks and hidden ones go */
 #endif

@@ -6,6 +6,7 @@
 #include "core/profiles.h"
 #include "core/net.h"
 #include "core/json.h"
+#include "core/mdblist.h" /* (this fork: MDBList's marks and paused positions shown with Trakt's) */
 extern void plat_thread_background(int nice); /* (platform/plat.h: kept out, the test builds this alone) */
 #include "cJSON.h"
 #include <pthread.h>
@@ -143,6 +144,7 @@ static void job_done(int st, const unsigned char *b, size_t n, void *ud) { (void
   else if (k->s) { W.s = k->s; W.ns = k->ns; W.haveE = 1; }
   free(k); ask_next(); }
 void (*tw_watchlist_hook)(void); int (*tw_rows_hook)(void);
+static int trakt_marks(void), trakt_cw(void);
 static void on_acts(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; if ((unsigned)(uintptr_t)ud != gen) return; cJSON *j = st == 200 ? net_json(b) : NULL;
   if (!j) { net_json_free(j); W.busy = 0; if (st) fprintf(stderr, "[trakt] last activities not read (%d)\n", st); return; }
@@ -150,20 +152,23 @@ static void on_acts(int st, const unsigned char *b, size_t n, void *ud) {
     if (wlActs[0] && strcmp(wl, wlActs) && tw_watchlist_hook) { fprintf(stderr, "[trakt] the watchlist changed: its rows again\n"); tw_watchlist_hook(); } snprintf(wlActs, sizeof wlActs, "%s", wl); }
   snprintf(W.am, sizeof W.am, "%s", js_str(js_obj(j, "movies"), "watched_at", "")); snprintf(W.ae, sizeof W.ae, "%s", js_str(js_obj(j, "episodes"), "watched_at", ""));
   snprintf(W.pa, sizeof W.pa, "%s|%s", js_str(js_obj(j, "movies"), "paused_at", ""), js_str(js_obj(j, "episodes"), "paused_at", "")); net_json_free(j);
-  int marks = tw_on(); W.needM = marks && (!D || strcmp(W.am, D->am)); W.needE = marks && (!D || strcmp(W.ae, D->ae)); W.needP = tw_cw_on() && strcmp(W.pa, pbActs); W.haveM = W.haveE = 0;
+  int marks = trakt_marks(); W.needM = marks && (!D || strcmp(W.am, D->am)); W.needE = marks && (!D || strcmp(W.ae, D->ae)); W.needP = trakt_cw() && strcmp(W.pa, pbActs); W.haveM = W.haveE = 0;
   if (!W.needM && !W.needE && !W.needP) { W.busy = 0; return; } /* (nothing new: nothing asked) */
   ask_next(); }
 
-void tw_check_soon(void) { double now = app_now(); if (W.nextAt > now + 1) W.nextAt = now + 1; }
-int tw_on(void) { return scrobble_state() == TRAKT_LINKED && strcmp(store_get("traktMarks", "true"), "false") != 0; }
-int tw_cw_on(void) { return scrobble_state() == TRAKT_LINKED && strcmp(store_get("traktCw", "true"), "false") != 0; }
-unsigned tw_ver(void) { return ver; }
+void tw_check_soon(void) { double now = app_now(); if (W.nextAt > now + 1) W.nextAt = now + 1; mdbw_check_soon(); }
+/* Trakt's own (its reads and calls); tw_on / tw_cw_on: Trakt's or MDBList's, what shows */
+static int trakt_marks(void) { return scrobble_state() == TRAKT_LINKED && strcmp(store_get("traktMarks", "true"), "false") != 0; }
+static int trakt_cw(void) { return scrobble_state() == TRAKT_LINKED && strcmp(store_get("traktCw", "true"), "false") != 0; }
+int tw_on(void) { return trakt_marks() || mdbw_on(); }
+int tw_cw_on(void) { return trakt_cw() || mdbw_on(); }
+unsigned tw_ver(void) { return ver + mdbw_ver() * 7919u; }
 void tw_tick(void) {
   if (scrobble_state() != TRAKT_LINKED) return;
   double now = app_now();
   if (!W.loaded && !W.writes) { W.loaded = 1; /* (never while a write is out: one for a connection gone could be read back) */ W.nextAt = now + 5; Job *k = calloc(1, sizeof *k); if (k) { k->kind = 0; k->gen = (int)gen; disk_path(k->path, sizeof k->path); job_start(k); } } /* the disk copy first, Trakt a moment after the start */
   int open = player_open(); if (W.wasOpen && !open) W.nextAt = now + AFTER_FILM; W.wasOpen = open; /* (closed: what was just watched, a moment later) */
-  if ((!tw_on() && !tw_cw_on() && !(tw_rows_hook && tw_rows_hook())) || W.busy || now < W.nextAt || open) return; /* (never while a film plays) */
+  if ((!trakt_marks() && !trakt_cw() && !(tw_rows_hook && tw_rows_hook())) || W.busy || now < W.nextAt || open) return; /* (never while a film plays) */
   W.nextAt = now + CHECK_EVERY; if (scrobble_get("/sync/last_activities", on_acts, (void *)(uintptr_t)gen)) W.busy = 1; }
 
 /* ---- what shows ---- */
@@ -177,17 +182,17 @@ static void hide_set(const char *key, int on) {
   cJSON_DeleteItemFromObjectCaseSensitive(c, key); if (on) cJSON_AddNumberToObject(c, key, (double)time(NULL));
   if (cJSON_GetArraySize(c) > 2000) cJSON_DeleteItemFromArray(c, 0); /* (the oldest go: a hidden mark is a small thing) */
   store_set_node("twHide", c); ver++; }
-int tw_movie(const char *id) { if (!tw_on()) return 0; const TwM *m = find_m(id); if (!m) return 0; long long h = hidden_at(id); return !h || m->at > h; }
-int tw_show_known(const char *id) { return tw_on() && find_s(id) != NULL; }
+int tw_movie(const char *id) { if (!tw_on()) return 0; const TwM *m = trakt_marks() ? find_m(id) : NULL; long long at = m ? m->at : 0, ma = mdbw_movie(id); if (!m && !ma) return 0; if (ma > at) at = ma; long long h = hidden_at(id); return !h || at > h; }
+int tw_show_known(const char *id) { return (trakt_marks() && find_s(id) != NULL) || mdbw_show(id); }
 int tw_ep(const char *showId, int season, int episode) {
-  if (!tw_on()) return 0; long long at = ep_at(find_s(showId), season, episode); if (at < 0) return 0;
+  if (!tw_on()) return 0; long long at = trakt_marks() ? ep_at(find_s(showId), season, episode) : -1, ma = mdbw_ep(showId, season, episode); if (ma > at) at = ma; if (at < 0) return 0;
   char key[48]; snprintf(key, sizeof key, "%s:%d:%d", showId, season, episode); long long h = hidden_at(key); return !h || at > h; }
 
 /* ---- by hand ---- */
 static void on_added(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; (void)ud;
   if (st == 201 || st == 200) { fprintf(stderr, "[trakt] added to the history by hand\n"); if (W.nextAt > app_now() + AFTER_FILM) W.nextAt = app_now() + AFTER_FILM; } /* (read back soon: the marks then come from Trakt too) */
   else fprintf(stderr, "[trakt] the history not added to (%d)%s\n", st, st == 420 ? ": the account's limit" : ""); }
-static int may_add(void) { return tw_on() && scrobble_on(); } /* (tracking switched off: nothing told to Trakt) */
+static int may_add(void) { return trakt_marks() && scrobble_on(); } /* (tracking switched off: nothing told to Trakt) */
 /* unmarked by hand: hidden here; with Unmarking removes from Trakt on (off by default), taken off Trakt's history
    too, every play of it, so other apps and services stop counting it */
 static int may_remove(void) { return may_add() && !strcmp(store_get("traktUnmark", "false"), "true"); }
@@ -196,7 +201,7 @@ static void on_removed(int st, const unsigned char *b, size_t n, void *ud) { (vo
   else fprintf(stderr, "[trakt] the history not removed from (%d)\n", st); }
 void tw_mark_movie(const char *id, int on) {
   if (!tw_on() || !is_tt(id)) return;
-  if (!on) { if (find_m(id)) hide_set(id, 1); /* hidden here; removed from Trakt only when asked to */
+  if (!on) { if (find_m(id) || mdbw_movie(id)) hide_set(id, 1); /* hidden here (Trakt's or MDBList's); removed from Trakt only when asked to */
     if (!may_remove()) return; /* (asked: sent even when Trakt's copy here hasn't it yet, as one marked a moment ago) */
     cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "movies"), *m = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(m, "ids");
     cJSON_AddStringToObject(ids, "imdb", id); cJSON_AddItemToArray(ms, m); scrobble_post("/sync/history/remove", o, on_removed, NULL); return; }
@@ -217,15 +222,30 @@ static void eps_post(const char *showId, const TwS *s, const int *se, int n, int
   scrobble_post(remove ? "/sync/history/remove" : "/sync/history", o, remove ? on_removed : on_added, NULL); }
 void tw_mark_eps(const char *showId, const int *se, int n, int on) {
   if (!tw_on() || !is_tt(showId) || n <= 0) return; const TwS *s = find_s(showId); char key[48];
-  if (!on) { for (int i = 0; i < n; i++) if (ep_at(s, se[2 * i], se[2 * i + 1]) >= 0) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); hide_set(key, 1); }
+  if (!on) { for (int i = 0; i < n; i++) if (ep_at(s, se[2 * i], se[2 * i + 1]) >= 0 || mdbw_ep(showId, se[2 * i], se[2 * i + 1]) >= 0) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); hide_set(key, 1); }
     if (may_remove()) eps_post(showId, s, se, n, 1); return; } /* (removed from Trakt only when asked to) */
   for (int i = 0; i < n; i++) { snprintf(key, sizeof key, "%s:%d:%d", showId, se[2 * i], se[2 * i + 1]); if (hidden_at(key)) hide_set(key, 0); }
   if (may_add()) eps_post(showId, s, se, n, 0); }
-int tw_plays(const TwPlay **out) { *out = PB; return tw_cw_on() ? npb : 0; }
-const TwPlay *tw_play_of(const char *id) { if (!tw_cw_on() || !id) return NULL; for (int i = 0; i < npb; i++) if (!strcmp(PB[i].id, id)) return &PB[i]; return NULL; } /* (newest first: the first is the newest) */
+/* Trakt's and MDBList's paused positions as one list, newest first, one entry an episode or film (both are told the
+   same plays: the newer wins) */
+static TwPlay *MG; static int nmg; static unsigned mgv;
+static void merge(void) { unsigned v = ver * 31u + mdbw_ver() + (trakt_cw() ? 1u : 0u); if (v == mgv && (MG || !nmg)) return; mgv = v;
+  const TwPlay *mp; int nm = mdbw_plays(&mp), nt = trakt_cw() ? npb : 0; free(MG); MG = calloc((size_t)(nt + nm) + 1, sizeof *MG); nmg = 0; if (!MG) return;
+  for (int i = 0; i < nt; i++) MG[nmg++] = PB[i]; for (int i = 0; i < nm; i++) MG[nmg++] = mp[i];
+  qsort(MG, (size_t)nmg, sizeof *MG, cmp_play); int k = 0;
+  for (int i = 0; i < nmg; i++) { int dup = 0; for (int j = 0; j < k; j++) if (!strcmp(MG[j].vid, MG[i].vid)) { dup = 1; break; } if (!dup) MG[k++] = MG[i]; } nmg = k; }
+/* a rating (this fork): the app's marks as Trakt ratings, while connected and tracking (rating 0: taken away) */
+static void on_rated(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; fprintf(stderr, "[trakt] rating %s (%d)\n", ud ? "set" : "removed", st); }
+void tw_rate(const char *id, int series, int rating) {
+  if (scrobble_state() != TRAKT_LINKED || !scrobble_on() || !is_tt(id)) return; cJSON *o = cJSON_CreateObject(), *a = cJSON_AddArrayToObject(o, series ? "shows" : "movies"), *e = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(e, "ids");
+  cJSON_AddStringToObject(ids, "imdb", id); if (rating > 0) cJSON_AddNumberToObject(e, "rating", rating); cJSON_AddItemToArray(a, e);
+  scrobble_post(rating > 0 ? "/sync/ratings" : "/sync/ratings/remove", o, on_rated, rating > 0 ? (void *)1 : NULL); }
+int tw_plays(const TwPlay **out) { if (!tw_cw_on()) { *out = NULL; return 0; } merge(); *out = MG; return nmg; }
+const TwPlay *tw_play_of(const char *id) { if (!tw_cw_on() || !id) return NULL; merge(); for (int i = 0; i < nmg; i++) if (!strcmp(MG[i].id, id)) return &MG[i]; return NULL; } /* (newest first: the first is the newest) */
 static void on_play_deleted(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; (void)ud; fprintf(stderr, "[trakt] a paused position %s (%d)\n", st == 204 || st == 200 ? "deleted" : "not deleted, hidden here", st); }
 void tw_play_drop(const char *id) {
-  if (!id || !npb) return; cJSON *d = store_node("twPbDrop"); cJSON *c = cJSON_IsArray(d) ? cJSON_Duplicate(d, 1) : cJSON_CreateArray(); int k = 0;
+  if (!id) return; { const TwPlay *mp; int nm = mdbw_plays(&mp); long long ids[64]; int ni = 0; for (int i = 0; i < nm && ni < 64; i++) if (!strcmp(mp[i].id, id)) ids[ni++] = mp[i].pid; for (int i = 0; i < ni; i++) mdbw_play_drop(ids[i]); } /* (MDBList's: hidden here, it can't delete one) */
+  if (!npb) return; cJSON *d = store_node("twPbDrop"); cJSON *c = cJSON_IsArray(d) ? cJSON_Duplicate(d, 1) : cJSON_CreateArray(); int k = 0;
   for (int i = 0; i < npb; i++) { if (strcmp(PB[i].id, id)) { PB[k++] = PB[i]; continue; }
     char path[64]; snprintf(path, sizeof path, "/sync/playback/%lld", PB[i].pid); if (scrobble_on()) scrobble_delete(path, on_play_deleted, NULL); /* (Trakt's own: gone for every app; with tracking off nothing is told to Trakt, it is only hidden here) */
     if (c) cJSON_AddItemToArray(c, cJSON_CreateNumber((double)PB[i].pid)); } /* (and never shown here again, whatever Trakt answers) */

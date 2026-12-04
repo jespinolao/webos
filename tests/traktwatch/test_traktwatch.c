@@ -15,6 +15,9 @@ void profiles_person_file(const char *base, char *out, size_t cap) { snprintf(ou
 /* ---- stand-ins ---- */
 static int state = TRAKT_LINKED, tracking = 1, playing; static double clk = 100; static char dataDir[200], marks[8] = "true", cwSet[8] = "false", unmark[8] = "false"; static cJSON *root;
 int scrobble_state(void) { return state; }
+/* MDBList (core/mdblist.c): none here */
+int mdbw_on(void) { return 0; } unsigned mdbw_ver(void) { return 0; } long long mdbw_movie(const char *id) { return 0; } int mdbw_show(const char *id) { return 0; } long long mdbw_ep(const char *id, int s, int e) { return -1; }
+int mdbw_plays(const struct TwPlay **o) { *o = NULL; return 0; } void mdbw_play_drop(long long pid) {} void mdbw_check_soon(void) {}
 int scrobble_on(void) { return state == TRAKT_LINKED && tracking; }
 double app_now(void) { return clk; }
 int player_open(void) { return playing; }

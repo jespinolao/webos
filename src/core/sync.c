@@ -3,12 +3,15 @@
 #include "core/sync.h"
 #include "core/traktwatch.h"
 #include "core/traktrows.h"
+#include "core/taste.h"
+#include "core/mdblist.h"
 #include "core/app.h"
 #include "core/i18n.h"
 #include "screens/board.h"
 #include "screens/player.h"
 #include "platform/plat.h"
 #include <SDL2/SDL.h>
+#include <string.h>
 
 static double bootAt, idleAt; static int libBoot, addonBoot, away;
 static volatile int resumed;               /* set from SDL's event watch, read once a frame */
@@ -34,8 +37,11 @@ void sb_sync_soon(int force) {
   sb_pull_library(on_lib, NULL);
 }
 static void on_trakt_watchlist(void) { extern void board_reask_url_prefix(const char *pfx); traktrows_forget_watchlist(); board_reask_url_prefix("trakt:w/"); } /* (Trakt's watchlist changed elsewhere: its two rows asked again where they are) */
+/* (this fork) a mark set by hand is a rating: Love 10, Like 7, Not for me 3; taken away, the rating goes */
+static void on_mark(const char *id, const char *type, int m) { int series = type && !strcmp(type, "series"), r = m == TASTE_LOVE ? 10 : m == TASTE_LIKE ? 7 : m == TASTE_NO ? 3 : 0;
+  mdblist_rate(id, series, r); tw_rate(id, series, r); }
 void sync_init(void) {
-  tw_watchlist_hook = on_trakt_watchlist; tw_rows_hook = traktrows_on;
+  tw_watchlist_hook = on_trakt_watchlist; tw_rows_hook = traktrows_on; taste_mark_hook = on_mark;
   bootAt = idleAt = app_now();
   if (!sb_signed_in()) libBoot = addonBoot = 1; /* signing in fetches both itself */
   SDL_AddEventWatch(on_event, NULL);

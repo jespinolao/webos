@@ -35,6 +35,7 @@
 enum { TASTE_NONE = 0, TASTE_NO = 1, TASTE_LIKE = 2, TASTE_LOVE = 3 };
 int  taste_mark(const char *id);                                  /* the mark of a title (TASTE_*) */
 void taste_set_mark(const char *id, const char *type, int mark); /* TASTE_NONE takes it away */
+extern void (*taste_mark_hook)(const char *id, const char *type, int mark); /* (this fork: told of every mark set or taken away, to rate it on MDBList and Trakt) */
 int  taste_next_mark(int m);                                      /* the title page's cycle: none, Love, Like, Not for me, none */
 const char *taste_mark_icon(int m);                               /* "tm_love", "tm_like", "tm_no", "tm_none" */
 const char *taste_mark_name(int m);                               /* in the app's language ("Love"); none: "Rate" */
