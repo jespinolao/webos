@@ -122,11 +122,12 @@ static void send_playlist(Conn *c, unsigned id) {
    stops it (the TV moved on), then takes its place. */
 #define RING (4 << 20)   /* the ring with little memory free (as before) */
 #define RING_BIG (32 << 20)
+#define RING_HUGE (64 << 20) /* (this fork: with 400 MB free or more, as a G3 has while a film plays) */
 /* #110: reading on, a request is about what the line brought in a second (2 to 8 MiB, at most half the ring): each one
    waits for its first byte (a third of a second on a debrid server), so 2 MiB requests held a fast line to 15-28
    Mbit/s and a 20 Mbit/s converted film was made only as fast as it played */
 #define WANT_MIN (2 << 20)
-#define WANT_MAX (8 << 20)
+#define WANT_MAX (16 << 20) /* (this fork: 16, was 8; still at most half the ring) */
 static int start(void);
 static double mono_s(void);
 /* reading on where one connection brings little (a far CDN: about 4 Mbit/s each, the window and the distance, while the
@@ -234,7 +235,7 @@ static Conv *conv_get(unsigned id) { pthread_mutex_lock(&mu); Conv *c = conv && 
 static void *conv_open(void *a) {
   plat_thread_background(5); Conv *c = a; char err[160] = ""; SbdSrc *s = NULL;
   c->rd.net = net_range_new(); c->rd.stop = &c->dead;
-  { int fr = plat_mem_free_mb(); c->rd.cap = fr >= 300 ? RING_BIG : fr >= 150 ? (16 << 20) : RING; /* (the TV's memory, before its player takes the film's: 32 MiB with plenty, 16 with some (three big pieces at once fit), 4 as before with little or when it can't say) */
+  { int fr = plat_mem_free_mb(); c->rd.cap = fr >= 400 ? RING_HUGE : fr >= 300 ? RING_BIG : fr >= 150 ? (16 << 20) : RING; /* (the TV's memory, before its player takes the film's: 32 MiB with plenty, 16 with some (three big pieces at once fit), 4 as before with little or when it can't say) */
     c->rd.ring = malloc((size_t)c->rd.cap); if (!c->rd.ring && c->rd.cap > RING) { c->rd.cap = RING; c->rd.ring = malloc(RING); }
     fprintf(stderr, "[dts] reading through a ring of %d MiB (TV free %d MB)\n", c->rd.cap >> 20, fr); }
   if (c->rd.ring && !getenv("SB_DTS_ONE_LANE")) lanes_warm(&c->rd); /* (the lanes' connections opened now, in case one connection proves slow) */
