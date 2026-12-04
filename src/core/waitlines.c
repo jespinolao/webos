@@ -41,6 +41,7 @@ static int combo_pool(const WlCtx *c) { /* the moments that fit best, first */
 static int plain_pool(WlStep s) { /* a starting stream has no lines of its own (none would always be true): the old humour */
   return s == WL_SIGNIN ? WLP_SIGNIN : s == WL_CHOOSE ? WLP_CHOOSE : s == WL_PEERS ? WLP_PEERS : s == WL_FILES ? WLP_FILES : s == WL_PIECES ? WLP_PIECES : s == WL_LIVE ? WLP_LIVE : WLP_OLD; }
 static int choose_pool(const WlCtx *c) {
+  if (c->plain) return c->step == WL_FIND ? -1 : plain_pool(c->step); /* (plain: a starting stream has no line that says what happens) */
   if (c->step == WL_PEERS || c->step == WL_FILES || c->step == WL_PIECES) return plain_pool(c->step); /* the peer steps say what is happening, plainly */
   unsigned r = c->rnd;
   int find = c->step == WL_FIND || c->step == WL_CHOOSE;
@@ -62,7 +63,7 @@ static int pick_in(int p, unsigned r, WlHist *h) { /* not one of the last 20 whe
   if (!n) el[n++] = a;
   int id = el[(r / 24) % (unsigned)n]; remember(h, id); return id;
 }
-int wl_pick(const WlCtx *c, WlHist *h) { return pick_in(choose_pool(c), c->rnd, h); }
+int wl_pick(const WlCtx *c, WlHist *h) { int p = choose_pool(c); return p < 0 ? -1 : pick_in(p, c->rnd, h); } /* (-1: no line for this wait) */
 
 int wl_same_but_digits(const char *a, const char *b) {
   while (*a || *b) { while (*a >= '0' && *a <= '9') a++; while (*b >= '0' && *b <= '9') b++; if (*a != *b) return 0; if (*a) { a++; b++; } } return 1; }
@@ -76,7 +77,9 @@ const char *wl_slot(WlSlot *s, unsigned gen, double now, const char *real, int c
   if (s->shown >= 3 || now - s->since < 4) return real;
   if (s->shown == 1 && now - s->endAt < 5) return real; /* the 2nd at least 5 s after the 1st went */
   if (s->shown == 2 && now - s->endAt < 6) return real; /* the 3rd at least 6 s after the 2nd */
-  c->nth = s->shown; int id = wl_pick(c, h); const char *key = wl_text(id), *t = tr ? tr(key) : key;
+  c->nth = s->shown; int id = wl_pick(c, h); if (id < 0) { s->shown = 3; return real; } /* (none for this wait: the real text alone) */
+  const char *key = wl_text(id), *t = tr ? tr(key) : key;
+  if (!english && (!t || !strcmp(t, key)) && c->plain) { s->shown = 3; return real; } /* (plain, not translated yet: the real text, never an old joke) */
   if (!english && (!t || !strcmp(t, key))) { WlCtx o = *c; int oid = pick_in(WLP_OLD, o.rnd, h); key = wl_text(oid); t = tr ? tr(key) : key; } /* not translated yet: an old translated line */
   s->line = t; s->showing = 1; s->showAt = now; s->shown++; return s->line;
 }

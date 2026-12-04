@@ -18,6 +18,7 @@ typedef struct {
   int hour, wday;     /* the device's local hour 0-23 and weekday (0 Sunday .. 6 Saturday), never shown */
   int nth;            /* which line of this wait (0 the first) */
   unsigned rnd;       /* the dice */
+  int plain;          /* only the lines that say what is happening (signing in, choosing, peers, files, pieces, channels): no jokes, none while a stream starts */
 } WlCtx;
 typedef struct { short id[20]; int n, at; } WlHist;  /* the last 20 lines shown, in memory only */
 

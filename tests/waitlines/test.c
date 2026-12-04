@@ -67,6 +67,11 @@ int main(void) {
   /* a stream that is starting (not being chosen) takes humour only, never a line about choosing */
   { WlCtx c = ctx(WL_FIND, 12, 3); for (unsigned r = 0; r < 300; r++) { int p = pool_of_pick(c, r); CHECK(p != WLP_CHOOSE, "choosing lines while a chosen stream starts"); }
     c.step = WL_CHOOSE; int ch = 0; for (unsigned r = 0; r < 300; r++) if (pool_of_pick(c, r) == WLP_CHOOSE) ch++; CHECK(ch > 0, "choosing lines while choosing"); }
+  /* plain: only the lines that say what is happening; none while a stream starts, whatever the moment */
+  { WlCtx c = ctx(WL_FIND, 23, 5); c.binge = 3; c.plain = 1; c.act = WL_ACT_FILM; int none = 1; for (unsigned r = 0; r < 300; r++) if (pool_of_pick(c, r) != -1) none = 0; CHECK(none, "plain: no line while a stream starts");
+    c.step = WL_CHOOSE; int ok = 1; for (unsigned r = 0; r < 300; r++) if (pool_of_pick(c, r) != WLP_CHOOSE) ok = 0; CHECK(ok, "plain: choosing lines only while choosing");
+    c.step = WL_LIVE; ok = 1; for (unsigned r = 0; r < 300; r++) if (pool_of_pick(c, r) != WLP_LIVE) ok = 0; CHECK(ok, "plain: channel lines only for the channel list");
+    c.step = WL_FIND; WlSlot sl; memset(&sl, 0, sizeof sl); WlHist h = { { 0 }, 0, 0 }; const char *r = NULL; for (double t = 0; t < 40; t += 0.5) { r = wl_slot(&sl, 1, t, "Loading", 1, &c, &h, NULL, 1); if (strcmp(r, "Loading")) break; } CHECK(!strcmp(r, "Loading"), "plain: the real text stays while a stream starts"); }
   /* the texts: 60 characters at most, none empty */
   for (int i = 0; i < WL_START[WLP_OLD]; i++) { int n = 0; for (const unsigned char *p = (const unsigned char *)wl_text(i); *p; p++) if ((*p & 0xc0) != 0x80) n++; CHECK(n > 0 && n <= 60, "line %d is %d characters", i, n); }
   printf(fails ? "%d failed\n" : "waitlines: all passed\n", fails); return fails != 0;

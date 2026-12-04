@@ -4,6 +4,7 @@
 #include "core/app.h"
 #include "core/anim.h"
 #include "core/i18n.h"
+#include "core/store.h"
 #include "platform/plat.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +41,7 @@ const char *xline_wait(WlSlot *s, unsigned gen, const char *real, int calm, WlSt
   { static int checked; if (!checked && getenv("SB_WAITWIDTH")) { checked = 1; widths(); } }
   static WlHist hist; time_t tt = time(NULL); struct tm lt; localtime_r(&tt, &lt);
   WlCtx c; memset(&c, 0, sizeof c); c.step = step; c.act = act; c.binge = binge; c.plat = wl_platform(plat_device_name()); c.brand = plat_wait_brand();
+  c.plain = strcmp(store_get("loadingJokes", "false"), "true") != 0; /* (this fork: the playful lines off unless loadingJokes is "true") */
   c.hour = lt.tm_hour; c.wday = lt.tm_wday; c.rnd = (unsigned)(app_now() * 1000) * 2654435761u;
   const char *lg = i18n_lang(); int was = s->shown; const char *r = wl_slot(s, gen, app_now(), real, calm, &c, &hist, tr, !lg || !*lg || !strcmp(lg, "en"));
   if (s->shown != was) fprintf(stderr, "[wait] line %d over \"%s\": %s\n", s->shown, real, r); /* (the words only: never an address) */
