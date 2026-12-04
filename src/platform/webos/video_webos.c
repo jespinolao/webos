@@ -78,6 +78,7 @@ static void plane_no_crop(void) { pthread_mutex_lock(&planeMu); noCrop = 1; crop
 static int surfW = 1920, surfH = 1080;
 /* the main thread's own (seek debounce, recovery) */
 static int seekWait; static Uint32 seekWaitAt; /* a seek sent, its seekDone not yet seen */
+static double seekSentT; static Uint32 progAt; /* where the last seek went; the TV's last sign of moving on (a time, playing, buffering over) */
 static double seekTarget = -1; static Uint32 seekAt; static int seekRefusedTries; static Uint32 seekRetryAt;
 static struct { int on; double at; int aud, txt, pause; } resume; /* pause: paused again once loaded (a film that died behind another app, paused: #69) */
 extern int app_behind(void); /* core/away.c */
@@ -283,6 +284,7 @@ static bool on_event(LSHandle *h, LSMessage *m, void *ctx) {
   if (strstr(p, "bufferingStart") && rateGraceTo && (Sint32)(SDL_GetTicks() - rateGraceTo) < 0 && S.st == VID_PLAYING) rateSwallowed = 1;
   else if (strstr(p, "bufferingStart")) { if (S.st == VID_PLAYING || S.st == VID_LOADING) S.st = VID_BUFFERING; if (!hold) { S.pos = pos_now(); posAt = SDL_GetTicks() / 1000.0; hold_on(); } }
   if (strstr(p, "bufferingEnd") || strstr(p, "\"playing\"")) rateSwallowed = 0;
+  if (strstr(p, "bufferingEnd") || strstr(p, "\"playing\"") || strstr(p, "\"currentTime\":")) progAt = SDL_GetTicks();
   if (strstr(p, "bufferingEnd")) { if (S.st == VID_BUFFERING) S.st = S.pausedByUs ? VID_PAUSED : VID_PLAYING; }
   if (strstr(p, "\"playing\"")) { S.pos = pos_now(); posAt = SDL_GetTicks() / 1000.0; S.playing = 1; S.live = 1; S.st = VID_PLAYING; if (acb || expWin[0]) S.bindWanted |= 2; if (rate != rateOn) rateWant = 1; } /* (a speed asked before this stream ran: sent now, once; the pipeline starts each stream at 1x) */ /* the plane's rectangle again with the stream running */
   if (strstr(p, "\"paused\"")) { S.pos = pos_now(); posAt = SDL_GetTicks() / 1000.0; S.playing = 0; if (S.pausedByUs) S.st = VID_PAUSED; }
@@ -454,7 +456,7 @@ static void seek_now(double sec) {
     pthread_mutex_lock(&mu); int aud = S.curAud, txt = S.curTxt; pthread_mutex_unlock(&mu);
     timed.off = sec; snprintf(url, sizeof url, "%s?t=%.3f", timed.base, sec); fprintf(stderr, "[video] the stream again from %.0f s\n", sec);
     resume.on = 1; resume.at = 0; resume.aud = aud; resume.txt = txt; start_load(); return; }
-  seekWait = 1; seekWaitAt = SDL_GetTicks(); char mid[64]; pthread_mutex_lock(&mu); snprintf(mid, sizeof mid, "%s", S.mediaId); pthread_mutex_unlock(&mu); if (!mid[0]) return; char b[160]; snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"position\":%d}", mid, (int)(sec * 1000)); call("seek", b, NULL, NULL); }
+  seekWait = 1; seekWaitAt = SDL_GetTicks(); seekSentT = sec; char mid[64]; pthread_mutex_lock(&mu); snprintf(mid, sizeof mid, "%s", S.mediaId); pthread_mutex_unlock(&mu); if (!mid[0]) return; char b[160]; snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"position\":%d}", mid, (int)(sec * 1000)); call("seek", b, NULL, NULL); }
 /* the TV reports the time only now and then (on some sets every few seconds): between reports it runs on with the
    clock while playing, and stands where it was when paused (a paused frame asked again lands on the right second), while
    buffering and from a seek until the picture moves again (a set that reports rarely: let go after 10 s of play) */
@@ -478,6 +480,12 @@ double video_buffered_end(void) { pthread_mutex_lock(&mu); double b = S.bufEnd; 
 VidState video_state(void) { pthread_mutex_lock(&mu); VidState s = S.st; pthread_mutex_unlock(&mu); return s; }
 const char *video_error(void) { return S.err; }
 int video_live(void) { pthread_mutex_lock(&mu); int l = S.live; pthread_mutex_unlock(&mu); return l; }
+/* a seek the TV never answered: no seekDone and not a sign of moving on for 20 s, and not paused by us (one
+   resume of a 93 GB remux sat on a spinner for good: the TV took the seek and went silent). 1 and where it was going */
+int video_seek_hung(double *to) {
+  if (!seekWait || S.pausedByUs || S.st == VID_ERROR || S.st == VID_ENDED || S.st == VID_IDLE) return 0;
+  Uint32 n = SDL_GetTicks(); if (n - seekWaitAt < 20000 || (progAt && n - progAt < 20000)) return 0;
+  if (to) *to = seekSentT; return 1; }
 int video_settling(void) { return seekTarget >= 0 || (seekWait && SDL_GetTicks() - seekWaitAt < 8000); }
 int video_width(void) { return S.w; }
 int video_height(void) { return S.h; }

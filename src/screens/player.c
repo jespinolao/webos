@@ -2781,6 +2781,12 @@ void player_tick(float dt) {
       P.chapWant = 0; P.mp4Asked = 1; mp4_chapters(P.url, on_mp4_chapters, NULL); }
     else if (n >= 0) { P.chapWant = 0; PlayerChapter pc[64]; for (int i = 0; i < n; i++) { snprintf(pc[i].name, sizeof pc[i].name, "%s", mc[i].name); pc[i].s = mc[i].s; pc[i].e = mc[i].e < 0 ? dur() : mc[i].e; } player_chapters(P.url, pc, n); } }
   chap_generate();
+#if defined(SB_WEBOS)
+  { extern int video_seek_hung(double *to); static double hungAt = -1e9; double to = 0; /* (a seek the TV never answered: the film loaded again there, once a minute at most) */
+    if (!P.dts.conv && !P.failed && !P.isTrailer && video_seek_hung(&to) && now_() - hungAt > 60) { hungAt = now_();
+      fprintf(stderr, "[player] the TV never answered a seek to %.0f s (20 s without a sign): the film loaded again there\n", to);
+      video_unload(); if (to > 1) P.startAt = to; P.live = 0; P.liveT0 = 0; P.didResume = 0; video_load(play_url()); return; } }
+#endif
   if (P.dts.conv == 2 && !P.failed && (vs == VID_ERROR || (!video_live() && now_() - P.dts.convT0 > 25))) { dts_conv_failed(vs == VID_ERROR ? video_error() : "no picture after 25 s"); return; }
   if (P.dts.deferUntil) dts_defer_tick();
   if (vs == VID_ERROR && !P.failed && P.started && P.isP2p && !P.p2pRetried && p2p_moved_recently()) { /* the torrent's storage moved (a USB drive pulled out): the same stream once more, same moment */
