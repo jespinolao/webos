@@ -10,7 +10,7 @@
 
 <p align="center">A native app for Stremio addons, written in C.</p>
 
-> **This is a personal fork** of [stremio-origin/webos](https://github.com/stremio-origin/webos), on branch `personal`. It is the official app plus these changes, each also offered upstream:
+> **This is a personal fork** of [stremio-origin/webos](https://github.com/stremio-origin/webos), on branch `origin-plus`. It is the official app plus these changes, each also offered upstream:
 >
 > | Change | Upstream PR |
 > |---|---|
