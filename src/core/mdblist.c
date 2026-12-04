@@ -12,6 +12,7 @@
 #include <ctype.h>
 #include <time.h>
 #include <stdint.h>
+#include <sys/stat.h>
 
 #define API "https://api.mdblist.com"
 #define QN 16
@@ -25,7 +26,7 @@ static int key_ok(const char *k) { size_t n = strlen(k); if (n < 16 || n > 64) r
 static void strip_ws(const char *in, char *out, size_t cap) { size_t o = 0; for (; *in && o + 1 < cap; in++) if (!isspace((unsigned char)*in)) out[o++] = *in; out[o] = 0; }
 static int write_file(const char *p, const char *data, size_t len) {
   char tmp[1400]; snprintf(tmp, sizeof tmp, "%s.tmp", p); FILE *f = fopen(tmp, "wb"); if (!f) return 0;
-  size_t w = fwrite(data, 1, len, f); fclose(f); if (w != len) { remove(tmp); return 0; } return rename(tmp, p) == 0;
+  size_t w = fwrite(data, 1, len, f); fclose(f); if (w != len) { remove(tmp); return 0; } chmod(tmp, 0600); /* (the key: this app's alone) */ return rename(tmp, p) == 0;
 }
 /* the phone page's Save (server thread): the key is tried on MDBList before it is kept */
 static int key_from_phone(const char *raw) {

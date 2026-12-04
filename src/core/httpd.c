@@ -42,7 +42,7 @@ static const char *PK[] = { "Search on TV", "Search on your TV", "What you type 
   "Ratings and reviews", "Ratings and reviews from Trakt", "Paste your Trakt Client ID. To get one:", "open", "sign in, then Settings \xe2\x80\xba Your API Apps \xe2\x80\xba New Application. Any name; as the redirect URI paste",
   "then Save and copy the Client ID.", "Client ID", "Trakt didn\xe2\x80\x99t accept this id.", "This code has changed. Scan the code on your TV again.",
   "Report a bug / Share logs", "Add a note (optional)",
-  "Watched history on MDBList", "Paste your MDBList API key. Get one at", "MDBList didnât accept this key." };
+  "Watched history on MDBList", "This needs your MDBList API key. To get one, sign in at", "then open Preferences âº API Access and copy the key.", "MDBList didnât accept this key." };
 #define NPK (int)(sizeof PK / sizeof PK[0])
 static struct { char lang[8]; int rtl; char *t[NPK]; } str;
 
@@ -133,8 +133,8 @@ static void trakt_page(Buf *b) {
     "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
 }
 static void mdblist_page(Buf *b) {
-  head(b, "MDBList"); b_s(b, "<h1>"); hx(b, pt("Watched history on MDBList")); b_s(b, "</h1><p>"); hx(b, pt("Paste your MDBList API key. Get one at"));
-  b_s(b, " <a href=\"https://mdblist.com/preferences/\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">mdblist.com/preferences</a>. "); hx(b, pt("It stays on your TV.")); b_s(b, "</p>");
+  head(b, "MDBList"); b_s(b, "<h1>"); hx(b, pt("Watched history on MDBList")); b_s(b, "</h1><p>"); hx(b, pt("This needs your MDBList API key. To get one, sign in at"));
+  b_s(b, " <a href=\"https://mdblist.com/\" target=\"_blank\" rel=\"noopener\" dir=\"ltr\">mdblist.com</a>, "); hx(b, pt("then open Preferences âº API Access and copy the key.")); b_s(b, " "); hx(b, pt("It stays on your TV.")); b_s(b, "</p>");
   b_s(b, "<input id=\"k\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\""); hx(b, pt("API key")); b_s(b, "\"><button id=\"b\">"); hx(b, pt("Save")); b_s(b, "</button><small id=\"s\"></small><script>"
     "var k=document.getElementById(\"k\"),s=document.getElementById(\"s\");document.getElementById(\"b\").onclick=function(){s.textContent="); js(b, pt("Checkingâ¦")); b_s(b, ";var x=new XMLHttpRequest();"
     "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("MDBList didnât accept this key.")); b_s(b, ";};"

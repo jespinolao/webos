@@ -7,6 +7,7 @@
  "The MDBList key is gone": "MDBList anahtarı kaldırıldı",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Telefonunuzla tarayın ve MDBList API anahtarınızı yapıştırın. Sayfa nereden alacağınızı söyler",
  "What you watch and mark now goes to MDBList too": "İzlediğiniz ve işaretlediğiniz artık MDBList'e de gider",
- "Paste your MDBList API key. Get one at": "MDBList API anahtarınızı yapıştırın. Şuradan alın:",
+ "This needs your MDBList API key. To get one, sign in at": "MDBList API anahtarınız gerekir. Almak için şurada oturum açın:",
+ "then open Preferences › API Access and copy the key.": "sonra Preferences › API Access bölümünü açıp anahtarı kopyalayın.",
  "MDBList didn’t accept this key.": "MDBList bu anahtarı kabul etmedi."
 }

@@ -7,6 +7,7 @@
  "The MDBList key is gone": "MDBList-nøglen er fjernet",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Scan med din telefon, og indsæt din MDBList API-nøgle. Siden fortæller, hvor du får den",
  "What you watch and mark now goes to MDBList too": "Det, du ser og markerer, sendes nu også til MDBList",
- "Paste your MDBList API key. Get one at": "Indsæt din MDBList API-nøgle. Få en på",
+ "This needs your MDBList API key. To get one, sign in at": "Det kræver din MDBList API-nøgle. Log ind på",
+ "then open Preferences › API Access and copy the key.": "og åbn derefter Preferences › API Access, og kopiér nøglen.",
  "MDBList didn’t accept this key.": "MDBList accepterede ikke denne nøgle."
 }

@@ -7,6 +7,7 @@
  "The MDBList key is gone": "MDBList-avain on poistettu",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Skannaa puhelimella ja liitä MDBList API -avaimesi. Sivu kertoo, mistä sen saa",
  "What you watch and mark now goes to MDBList too": "Mitä katsot ja merkitset, menee nyt myös MDBListiin",
- "Paste your MDBList API key. Get one at": "Liitä MDBList API -avaimesi. Hanki sellainen osoitteesta",
+ "This needs your MDBList API key. To get one, sign in at": "Tarvitset MDBList API -avaimesi. Kirjaudu sisään osoitteessa",
+ "then open Preferences › API Access and copy the key.": "avaa sitten Preferences › API Access ja kopioi avain.",
  "MDBList didn’t accept this key.": "MDBList ei hyväksynyt tätä avainta."
 }

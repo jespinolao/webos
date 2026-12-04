@@ -7,6 +7,7 @@
  "The MDBList key is gone": "Ключът за MDBList е премахнат",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Сканирайте с телефона и поставете своя API ключ за MDBList. Страницата казва откъде да го вземете",
  "What you watch and mark now goes to MDBList too": "Каквото гледате и отбелязвате, вече отива и в MDBList",
- "Paste your MDBList API key. Get one at": "Поставете своя API ключ за MDBList. Вземете от",
+ "This needs your MDBList API key. To get one, sign in at": "Нужен е вашият API ключ за MDBList. За да го получите, влезте в",
+ "then open Preferences › API Access and copy the key.": "след това отворете Preferences › API Access и копирайте ключа.",
  "MDBList didn’t accept this key.": "MDBList не прие този ключ."
 }

@@ -7,6 +7,7 @@
  "The MDBList key is gone": "Kunci MDBList sudah dihapus",
  "Scan with your phone and paste your MDBList API key. The page says where to get it": "Pindai dengan ponsel dan tempel kunci API MDBList Anda. Halamannya menjelaskan cara mendapatkannya",
  "What you watch and mark now goes to MDBList too": "Yang Anda tonton dan tandai kini juga dikirim ke MDBList",
- "Paste your MDBList API key. Get one at": "Tempel kunci API MDBList Anda. Dapatkan di",
+ "This needs your MDBList API key. To get one, sign in at": "Ini memerlukan kunci API MDBList Anda. Untuk mendapatkannya, masuk di",
+ "then open Preferences › API Access and copy the key.": "lalu buka Preferences › API Access dan salin kuncinya.",
  "MDBList didn’t accept this key.": "MDBList tidak menerima kunci ini."
 }
