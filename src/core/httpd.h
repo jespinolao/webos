@@ -31,6 +31,8 @@ unsigned httpd_hits(void);
 void httpd_set_key_handler(int (*fn)(const char *key));
 /* the same for the Trakt page's Save (the Trakt module): 1 = Trakt accepted the client id */
 void httpd_set_trakt_handler(int (*fn)(const char *key));
+/* the same for the MDBList page's Save (core/mdblist.c): 1 = MDBList accepted the key */
+void httpd_set_mdblist_handler(int (*fn)(const char *key));
 /* the torrent server page's Save (core/p2p.c): 1 = an address it takes ("" clears it) */
 void httpd_set_ts_handler(int (*fn)(const char *key));
 #endif

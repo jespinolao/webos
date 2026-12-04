@@ -1,0 +1,12 @@
+{
+ "Watched history on MDBList": "MDBList izleme geçmişi",
+ "What you watch and mark here goes to MDBList. OK to change the key": "Burada izlediğiniz ve işaretlediğiniz MDBList'e gider. Anahtarı değiştirmek için OK",
+ "OK to add an MDBList API key from your phone": "Telefonunuzdan MDBList API anahtarı eklemek için OK",
+ "Remove the MDBList key": "MDBList anahtarını kaldır",
+ "Nothing more goes to MDBList": "MDBList'e artık hiçbir şey gitmez",
+ "The MDBList key is gone": "MDBList anahtarı kaldırıldı",
+ "Scan with your phone and paste your MDBList API key. The page says where to get it": "Telefonunuzla tarayın ve MDBList API anahtarınızı yapıştırın. Sayfa nereden alacağınızı söyler",
+ "What you watch and mark now goes to MDBList too": "İzlediğiniz ve işaretlediğiniz artık MDBList'e de gider",
+ "Paste your MDBList API key. Get one at": "MDBList API anahtarınızı yapıştırın. Şuradan alın:",
+ "MDBList didn’t accept this key.": "MDBList bu anahtarı kabul etmedi."
+}

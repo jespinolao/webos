@@ -4,6 +4,7 @@
 #include "core/stremio.h"
 #include "core/scrobble.h"
 #include "core/traktrows.h"
+#include "core/mdblist.h"
 #include "core/traktwatch.h"
 #include "core/forcedsubs.h"
 #include "core/net.h"
@@ -938,9 +939,9 @@ static void set_watched(const Item *it, const cJSON *videos, int on) {
 /* a mark by hand, told to Trakt as the library takes it (see traktwatch.h: only what Trakt lacks is added, unmarking
    only hides): an episode on, it and the aired ones before it; off, it and every one after it; a special, itself; a
    whole show, every aired episode (on) or every one (off) */
-static void trakt_hand(const Item *it, const cJSON *videos, int on) {
-  if (!tw_on()) return;
-  if (strcmp(it->type, "series") && !ep_item(it)) { tw_mark_movie(it->id, on); return; }
+static void trakt_hand(const Item *it, const cJSON *videos, int on) { /* (Trakt, and MDBList when it has a key: the same marks) */
+  int tw = tw_on(), mdb = mdblist_on(); if (!tw && !mdb) return;
+  if (strcmp(it->type, "series") && !ep_item(it)) { if (tw) tw_mark_movie(it->id, on); if (mdb) mdblist_mark(it->id, NULL, 0, on); return; }
   cJSON *own = NULL; if (!videos || !cJSON_GetArraySize(videos)) videos = videos_cached(it->id, &own); int nv = cJSON_GetArraySize(videos); if (!videos || nv <= 0) { cJSON_Delete(own); return; }
   int *se = malloc(sizeof *se * 2 * (size_t)nv), n = 0; if (!se) { cJSON_Delete(own); return; }
   int me = ep_item(it) ? ep_index(videos, it->videoId) : -1; const cJSON *mev = me >= 0 ? cJSON_GetArrayItem(videos, me) : NULL;
@@ -954,7 +955,7 @@ static void trakt_hand(const Item *it, const cJSON *videos, int on) {
         take = on ? (before && ep_aired(v) <= now) : after; } }
     if (take) { se[2 * n] = (int)s->valuedouble; se[2 * n + 1] = (int)e->valuedouble; n++; } k++; }
   char sid[SB_ID]; show_id_of(NULL, videos, sid, sizeof sid); if (!sid[0]) copy_str(sid, sizeof sid, it->id);
-  tw_mark_eps(sid, se, n, on); free(se); cJSON_Delete(own);
+  if (tw) tw_mark_eps(sid, se, n, on); if (mdb) mdblist_mark(sid, se, n, on); free(se); cJSON_Delete(own);
 }
 void lib_set_watched(const Item *it, const cJSON *videos, int on) { set_watched(it, videos, on); trakt_hand(it, videos, on); } /* (by hand) */
 void lib_episode_watched(const Item *it, const cJSON *videos) { set_watched(it, videos, 1); } /* (the player, at the end: Trakt hears it from the scrobble, never twice) */

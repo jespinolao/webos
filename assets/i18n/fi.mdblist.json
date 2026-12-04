@@ -1,0 +1,12 @@
+{
+ "Watched history on MDBList": "Katseluhistoria MDBListissä",
+ "What you watch and mark here goes to MDBList. OK to change the key": "Mitä katsot ja merkitset täällä, menee MDBListiin. OK vaihtaa avaimen",
+ "OK to add an MDBList API key from your phone": "OK lisää MDBList API -avaimen puhelimesta",
+ "Remove the MDBList key": "Poista MDBList-avain",
+ "Nothing more goes to MDBList": "MDBListiin ei mene enää mitään",
+ "The MDBList key is gone": "MDBList-avain on poistettu",
+ "Scan with your phone and paste your MDBList API key. The page says where to get it": "Skannaa puhelimella ja liitä MDBList API -avaimesi. Sivu kertoo, mistä sen saa",
+ "What you watch and mark now goes to MDBList too": "Mitä katsot ja merkitset, menee nyt myös MDBListiin",
+ "Paste your MDBList API key. Get one at": "Liitä MDBList API -avaimesi. Hanki sellainen osoitteesta",
+ "MDBList didn’t accept this key.": "MDBList ei hyväksynyt tätä avainta."
+}
