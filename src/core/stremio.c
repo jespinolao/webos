@@ -843,6 +843,7 @@ int lib_series_watched(const cJSON *l, const cJSON *videos) {
    the episodes aired by now). A hit touches the metadata as the lookup did, so the titles on screen stay cached. */
 typedef struct { char id[SB_ID]; unsigned char series, on; unsigned lv, mv; long mn; int slot; } WMemo;
 static WMemo wMemo[256];
+static const cJSON *videos_cached(const char *id, cJSON **own);
 int lib_item_watched(const Item *it) {
   int series = !strcmp(it->type, "series"); long mn = series ? (long)(time(NULL) / 60) : 0;
   unsigned h = 2166136261u; for (const char *p = it->id; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
@@ -852,11 +853,11 @@ int lib_item_watched(const Item *it) {
   unsigned lv = libVer + (tw_ver() * 2u + (unsigned)tw_on()) * 7919u; /* (Trakt's marks move it too, and their switch) */
   if (w->id[0] && w->lv == lv && w->mv == metaVer && w->mn == mn && !strcmp(w->id, it->id) && w->series == series) { if (w->slot >= 0) metaMem[w->slot].use = ++metaUse; return w->on; }
   cJSON *l = lib_get(it->id); int on = 0, slot = -1;
-  if (l || tw_on()) { if (series) { slot = meta_slot("series", it->id); on = lib_series_watched(l, js_arr(slot >= 0 ? metaMem[slot].meta : NULL, "videos")); } else on = l ? lib_movie_watched(l) : tw_movie(it->id); }
+  if (l || tw_on()) { if (series) { slot = meta_slot("series", it->id); cJSON *own = NULL; /* (out of memory: its disk copy, as marking it watched reads) */
+      on = lib_series_watched(l, slot >= 0 ? js_arr(metaMem[slot].meta, "videos") : videos_cached(it->id, &own)); cJSON_Delete(own); } else on = l ? lib_movie_watched(l) : tw_movie(it->id); }
   copy_str(w->id, sizeof w->id, it->id); w->series = (unsigned char)series; w->on = (unsigned char)on; w->lv = lv; w->mv = metaVer; w->mn = mn; w->slot = slot;
   return on;
 }
-static const cJSON *videos_cached(const char *id, cJSON **own);
 /* ---- marking watched by hand: one model for a film, a whole show and an episode (the player's credits use it too) ----
    episode ON : it and every aired episode before it watched (the specials left as they are); the show's place moves
                 to the start of the next aired episode ("Next episode" in Continue Watching), or, nothing next out,
@@ -959,6 +960,10 @@ static const cJSON *videos_cached(const char *id, cJSON **own) {
   *own = NULL; cJSON *m = sb_meta_cached("series", id); if (m) return js_arr(m, "videos");
   char ck[SB_ID + 48], mk[SB_ID + 32]; snprintf(mk, sizeof mk, "series_%s", id); meta_ck(ck, sizeof ck, mk); size_t cl; unsigned char *t = cache_read(ck, 0, &cl); if (!t) return NULL;
   *own = cJSON_Parse((const char *)t); free(t); const cJSON *mo = js_obj(*own, "meta"); return js_arr(mo ? mo : *own, "videos");
+}
+int lib_series_meta_known(const char *id) {
+  if (meta_slot("series", id) >= 0) return 1;
+  char ck[SB_ID + 48], mk[SB_ID + 32], cp[1200]; snprintf(mk, sizeof mk, "series_%s", id); meta_ck(ck, sizeof ck, mk); return cache_file(ck, 0, cp, sizeof cp);
 }
 /* one-time fixes for items older builds wrote: the private watched list goes into the shared bitfield, and
    removed:false + temp:true (which every app shows in the Library) becomes the official removed:true + temp:true */

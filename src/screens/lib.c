@@ -43,7 +43,7 @@ static const char *F_IC[NF] = { "lib_all", "lib_movie", "lib_series", "lib_coll"
 static const char *S_KEY[4] = { "added", "watched", "az", "year" };
 static const char *S_LB[4] = { "Recently added", "Recently watched", "A\xe2\x80\x93Z", "Newest" };
 
-typedef struct { Item it; int year, cw, done; double added, seen; float pct, left; char poster[512]; char ckey[24]; int nIn, nAll, det; } LibIt; /* ckey: a collection's card (nIn: its films in the Library; det: its own pictures and words in) */ /* poster: the address the card draws */
+typedef struct { Item it; int year, cw, done, ask; double added, seen; float pct, left; char poster[512]; char ckey[24]; int nIn, nAll, det; } LibIt; /* ckey: a collection's card (nIn: its films in the Library; det: its own pictures and words in) */ /* poster: the address the card draws */
 /* the head's words: its facts (they can come a moment later than the title, then they crossfade in place); mp and
    lftW: the meta line and the time left, measured when the facts are made */
 typedef struct { int left; float pct; char meta[200], gen[200], bits[120], lft[80], desc[1024]; int measured; float lftW; MetaParts mp; } Facts;
@@ -272,7 +272,25 @@ static int key(int k) {
   else if (k == K_BACK) return 0;
   (void)i0; paint(); return 1;
 }
+/* a series with marks but no episode list on this TV (never opened here) can't be told watched: its page is asked
+   for, one every 0.3 s while the Library is open, and its card moves when it comes. ask: 1 asked, 2 settled */
+static int fillDirty; static double fillNext;
+static void on_fill_meta(cJSON *m, void *ud) { (void)m; (void)ud; fillDirty = 1; }
+static void fill_tick(void) {
+  if (!L.built) return;
+  if (fillDirty) { fillDirty = 0; int moved = 0;
+    for (int j = 0; j < L.nreal; j++) { LibIt *o = &L.all[j]; if (o->ask != 1 || !lib_series_meta_known(o->it.id)) continue;
+      o->ask = 2; int d = lib_item_watched(&o->it); if (d != o->done) { o->done = d; moved = 1; } }
+    if (moved) { char fid[SB_ID] = ""; const LibIt *f = at(L.idx); if (f) snprintf(fid, sizeof fid, "%s", f->it.id); int had = L.n; render(); if (had) L.gridIn.on = 0;
+      L.idx = L.n ? (L.idx < L.n ? L.idx : L.n - 1) : 0; for (int i = 0; fid[0] && i < L.n; i++) if (!strcmp(at(i)->it.id, fid)) { L.idx = i; break; }
+      if (!L.n) { L.zone = 0; L.ri = L.tab; } paint(); } }
+  if (app_now() < fillNext) return;
+  for (int j = 0; j < L.nreal; j++) { LibIt *o = &L.all[j]; if (o->ask || o->done || strcmp(o->it.type, "series")) continue; o->ask = 2;
+    if (!js_str(js_obj(lib_get(o->it.id), "state"), "watched", "")[0] || lib_series_meta_known(o->it.id)) continue;
+    o->ask = 1; fillNext = app_now() + 0.3; sb_meta("series", o->it.id, on_fill_meta, NULL); return; }
+}
 static void tick(float dt) {
+  fill_tick();
   if (L.built && L.ver != lib_version()) { L.ver = lib_version();
     int nw = L.n; LibIt *was = nw && nw <= REM_MAX ? malloc(sizeof(LibIt) * (size_t)nw) : NULL; if (was) for (int i = 0; i < nw; i++) was[i] = *at(i); /* the grid as it was, to find one taken out */
     load(); coll_cards(); L.collVer = coll_version(); render();

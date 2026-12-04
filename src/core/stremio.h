@@ -92,6 +92,7 @@ typedef struct { char vid[SB_VID]; float pct, leftMin; } CwInfo;
 int  lib_cw_info(const Item *it, CwInfo *out);
 float lib_trakt_resume(const char *id, const char *vid); /* Trakt's pause of that video, the newer than the library's: where (0..1), 0 none */
 int  lib_item_watched(const Item *it);  /* the badge */
+int  lib_series_meta_known(const char *id); /* its episode list is here (memory or disk) to tell the badge by */
 int  lib_is_marked_watched(const Item *it);
 void lib_toggle_watched(const Item *it, const cJSON *videos);
 void lib_set_watched(const Item *it, const cJSON *videos, int on); /* by hand: a film, a show (videoId empty or its id) or an episode; the rules and Continue Watching place in stremio.c */
