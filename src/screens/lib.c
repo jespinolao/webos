@@ -86,7 +86,7 @@ static void load(void) {
     o->year = atoi(js_str(x, "year", "")); if (!o->year) o->year = atoi(js_str(x, "releaseInfo", ""));
     o->added = iso_ms(cJSON_GetObjectItemCaseSensitive(x, "_ctime")); if (!o->added) o->added = iso_ms(cJSON_GetObjectItemCaseSensitive(x, "_mtime"));
     o->seen = iso_ms(cJSON_GetObjectItemCaseSensitive(st, "lastWatched"));
-    CwInfo ci; o->cw = lib_cw_info(it, &ci); if (o->cw) { o->pct = ci.pct; o->left = ci.leftMin; it->progress = ci.pct; it->left = ci.leftMin; }
+    CwInfo ci; o->cw = lib_cw_info(it, &ci) && !notify_cw_hidden(x, 0); /* (dismissed by hand: not In progress) */ if (o->cw) { o->pct = ci.pct; o->left = ci.leftMin; it->progress = ci.pct; it->left = ci.leftMin; }
     o->done = lib_item_watched(it); o->started = !strcmp(it->type, "series") && lib_series_started(x); /* (episodes of it watched: In progress until every aired one is) */
     sb_poster_of(it, o->poster, sizeof o->poster);
   }
