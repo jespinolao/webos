@@ -40,9 +40,7 @@ void taste_set_mark(const char *id, const char *type, int m) {
   cJSON_DeleteItemFromObjectCaseSensitive(n, s);
   if (m >= 1 && m <= 3) { cJSON *o = cJSON_CreateObject(); cJSON_AddNumberToObject(o, "m", m); cJSON_AddStringToObject(o, "ty", type && !strcmp(type, "series") ? "series" : "movie"); cJSON_AddNumberToObject(o, "t", wall()); cJSON_AddItemToObject(n, s, o); }
   while (cJSON_GetArraySize(n) > 2000) { cJSON *old = NULL, *e; cJSON_ArrayForEach(e, n) if (!old || js_num(e, "t", 0) < js_num(old, "t", 0)) old = e; cJSON_Delete(cJSON_DetachItemViaPointer(n, old)); }
-  store_set_node("tasteMarks", n); ver++; rebuildSoon = 1; fprintf(stderr, "[taste] a mark %s (%d kept)\n", m ? "set" : "taken away", cJSON_GetArraySize(n));
-  if (taste_mark_hook) taste_mark_hook(s, type, m); }
-void (*taste_mark_hook)(const char *id, const char *type, int mark);
+  store_set_node("tasteMarks", n); ver++; rebuildSoon = 1; fprintf(stderr, "[taste] a mark %s (%d kept)\n", m ? "set" : "taken away", cJSON_GetArraySize(n)); }
 int taste_next_mark(int m) { return m == TASTE_NONE ? TASTE_LOVE : m == TASTE_LOVE ? TASTE_LIKE : m == TASTE_LIKE ? TASTE_NO : TASTE_NONE; }
 const char *taste_mark_icon(int m) { return m == TASTE_LOVE ? "tm_love" : m == TASTE_LIKE ? "tm_like" : m == TASTE_NO ? "tm_no" : "tm_none"; }
 const char *taste_mark_name(int m) { return T(m == TASTE_LOVE ? "Love" : m == TASTE_LIKE ? "Like" : m == TASTE_NO ? "Not for me" : "Rate"); }

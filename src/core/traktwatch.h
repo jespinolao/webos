@@ -31,6 +31,9 @@ int      tw_cw_on(void);              /* connected and the setting on */
 int      tw_plays(const TwPlay **out); /* newest first (0 when off) */
 const TwPlay *tw_play_of(const char *id); /* a title's newest, NULL none */
 void     tw_play_drop(const char *id);  /* dismissed: each of the title's entries deleted on Trakt, gone here at once */
+int      tw_rating_on(void);                                       /* (this fork) a rating can go somewhere: MDBList, or Trakt connected and tracking */
+int      tw_rating(const char *id);                                /* (this fork) the person's rating 1-10, 0 none */
+void     tw_set_rating(const char *id, const char *type, int r);  /* (this fork) set here (0 takes it away): kept, sent to MDBList and Trakt */
 void     tw_rate(const char *id, int series, int rating); /* (this fork) a rating 1-10 on Trakt, 0 taken away */
 void     tw_reload(void);             /* the person in use changed (profiles): theirs from their own file */
 void     tw_forget(void);             /* another connection: the account's marks and hidden ones go */

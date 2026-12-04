@@ -240,6 +240,17 @@ void tw_rate(const char *id, int series, int rating) {
   if (scrobble_state() != TRAKT_LINKED || !scrobble_on() || !is_tt(id)) return; cJSON *o = cJSON_CreateObject(), *a = cJSON_AddArrayToObject(o, series ? "shows" : "movies"), *e = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(e, "ids");
   cJSON_AddStringToObject(ids, "imdb", id); if (rating > 0) cJSON_AddNumberToObject(e, "rating", rating); cJSON_AddItemToArray(a, e);
   scrobble_post(rating > 0 ? "/sync/ratings" : "/sync/ratings/remove", o, on_rated, rating > 0 ? (void *)1 : NULL); }
+/* (this fork) the person's own rating, 1-10 as MDBList and Trakt keep it: one set on this TV is shown until MDBList's ratings
+   are read again after it (then MDBList's); kept as "uRate": {id: [rating, when]} */
+int tw_rating_on(void) { return mdbw_on() || (scrobble_state() == TRAKT_LINKED && scrobble_on()); }
+int tw_rating(const char *id) { if (!is_tt(id)) return 0; long long at = 0; int r = mdbw_rating(id, &at);
+  const cJSON *e = cJSON_GetObjectItemCaseSensitive(store_node("uRate"), id), *v = cJSON_GetArrayItem(e, 0), *t = cJSON_GetArrayItem(e, 1);
+  if (cJSON_IsNumber(v) && cJSON_IsNumber(t) && (long long)t->valuedouble >= at) return (int)v->valuedouble; return r; }
+void tw_set_rating(const char *id, const char *type, int r) { if (!is_tt(id) || r < 0 || r > 10) return;
+  cJSON *d = store_node("uRate"), *c = cJSON_IsObject(d) ? cJSON_Duplicate(d, 1) : cJSON_CreateObject(); if (!c) return; cJSON_DeleteItemFromObjectCaseSensitive(c, id);
+  cJSON *e = cJSON_CreateArray(); cJSON_AddItemToArray(e, cJSON_CreateNumber(r)); cJSON_AddItemToArray(e, cJSON_CreateNumber((double)time(NULL))); cJSON_AddItemToObject(c, id, e);
+  while (cJSON_GetArraySize(c) > 500) cJSON_DeleteItemFromArray(c, 0); store_set_node("uRate", c);
+  int series = type && !strcmp(type, "series"); mdblist_rate(id, series, r); tw_rate(id, series, r); }
 int tw_plays(const TwPlay **out) { if (!tw_cw_on()) { *out = NULL; return 0; } merge(); *out = MG; return nmg; }
 const TwPlay *tw_play_of(const char *id) { if (!tw_cw_on() || !id) return NULL; merge(); for (int i = 0; i < nmg; i++) if (!strcmp(MG[i].id, id)) return &MG[i]; return NULL; } /* (newest first: the first is the newest) */
 static void on_play_deleted(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; (void)ud; fprintf(stderr, "[trakt] a paused position %s (%d)\n", st == 204 || st == 200 ? "deleted" : "not deleted, hidden here", st); }

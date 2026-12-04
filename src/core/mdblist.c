@@ -113,7 +113,8 @@ extern int player_open(void); extern double app_now(void); extern void plat_thre
 #define W_MAXPAGES 40
 typedef struct { char id[16]; int kind; unsigned k; long long at; } WR;   /* kind 0 a film, 1 an episode (k = season << 16 | number), 2 a whole season (k = season) */
 typedef struct { WR *r; int n; } WD;                                     /* sorted by id, kind, k */
-static WD *WM; static TwPlay *WP; static int nwp; static unsigned wver = 1, wgen; static struct { int loaded, busy, wasOpen, writes; double nextAt; char wacts[160], pacts[160]; } WS;
+typedef struct { char id[16]; int r; } RR;                               /* a rating of the account's: a film or a show, 1-10 */
+static WD *WM; static TwPlay *WP; static RR *WRt; static int nwp, nwr; static unsigned wver = 1, wgen; static struct { int loaded, busy, wasOpen, writes; double nextAt; long long rAt; char wacts[160], pacts[160], racts[64]; } WS;
 static long long iso_t(const char *s) { struct tm t; memset(&t, 0, sizeof t);
   if (!s || sscanf(s, "%d-%d-%dT%d:%d:%d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec) != 6) return 0;
   t.tm_year -= 1900; t.tm_mon -= 1; return (long long)timegm(&t); }
@@ -145,7 +146,16 @@ static TwPlay *plays_of(const cJSON *j, int *n) { /* /sync/playback, as Trakt's 
     else { snprintf(o->vid, sizeof o->vid, "%s", id); snprintf(o->type, sizeof o->type, "movie"); }
     (*n)++; }
   return p; }
-typedef struct { int disk; unsigned gen; char key[96], path[1300], wacts[160], pacts[160], nw[160], np[160]; int ok, haveW, haveP, np_n; WD *d; TwPlay *p; } WJob;
+typedef struct { int disk; unsigned gen; char key[96], path[1300], wacts[160], pacts[160], nw[160], np[160], racts[64], nr[64]; int ok, haveW, haveP, haveR, np_n, nr_n; long long rAt; WD *d; TwPlay *p; RR *rr; } WJob;
+static int cmp_rr(const void *a, const void *b) { return strcmp(((const RR *)a)->id, ((const RR *)b)->id); }
+/* /sync/ratings, every page: the films' and shows' (seasons' and episodes' are not shown here) */
+static cJSON *get_json(const char *url);
+static RR *ratings_read(const char *key, int *n) { char url[600], cur[300] = ""; int cap = 0; RR *r = NULL; *n = 0;
+  for (int pg = 0; pg < 20; pg++) { snprintf(url, sizeof url, API "/sync/ratings?apikey=%s&limit=1000%s%s", key, cur[0] ? "&cursor=" : "", cur); cJSON *j = get_json(url); if (!j) { free(r); return NULL; }
+    for (int s = 0; s < 2; s++) { const cJSON *e; cJSON_ArrayForEach(e, js_arr(j, s ? "shows" : "movies")) { const char *id = js_str(js_obj(js_obj(e, s ? "show" : "movie"), "ids"), "imdb", ""); int v = (int)js_num(e, "rating", 0); if (!is_tt(id) || v < 1 || v > 10) continue;
+      if (*n == cap) { int c = cap ? cap * 2 : 128; RR *q = realloc(r, sizeof *q * (size_t)c); if (!q) break; r = q; cap = c; } snprintf(r[*n].id, sizeof r[*n].id, "%s", id); r[*n].r = v; (*n)++; } }
+    const cJSON *pgn = js_obj(j, "pagination"); int more = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(pgn, "has_more")); snprintf(cur, sizeof cur, "%s", js_str(pgn, "next_cursor", "")); cJSON_Delete(j); if (!more || !cur[0]) break; }
+  if (!r) r = calloc(1, sizeof *r); if (*n) qsort(r, (size_t)*n, sizeof *r, cmp_rr); return r; }
 static cJSON *get_json(const char *url) { size_t len = 0; int st = 0; unsigned char *b = net_fetch_sync_hdr(url, NULL, &len, &st, 30000); cJSON *j = st == 200 && b ? cJSON_Parse((const char *)b) : NULL; free(b); return j; }
 static void w_done(int st, const unsigned char *b, size_t n, void *ud);
 static void *w_run(void *a) { WJob *k = a; plat_thread_background(5); char url[600];
@@ -157,7 +167,7 @@ static void *w_run(void *a) { WJob *k = a; plat_thread_background(5); char url[6
   snprintf(url, sizeof url, API "/sync/last_activities?apikey=%s", k->key); cJSON *a2 = get_json(url);
   if (a2) { k->ok = 1;
     snprintf(k->nw, sizeof k->nw, "%s|%s|%s", js_str(a2, "watched_at", ""), js_str(a2, "episode_watched_at", ""), js_str(a2, "season_watched_at", ""));
-    snprintf(k->np, sizeof k->np, "%s|%s", js_str(a2, "paused_at", ""), js_str(a2, "episode_paused_at", "")); cJSON_Delete(a2);
+    snprintf(k->np, sizeof k->np, "%s|%s", js_str(a2, "paused_at", ""), js_str(a2, "episode_paused_at", "")); snprintf(k->nr, sizeof k->nr, "%s", js_str(a2, "rated_at", "")); cJSON_Delete(a2);
     if (strcmp(k->nw, k->wacts)) { WB b = { 0 }; char cur[300] = ""; int ok = 1;
       for (int pg = 0; pg < W_MAXPAGES; pg++) { snprintf(url, sizeof url, API "/sync/watched?apikey=%s&limit=%d%s%s", k->key, W_PAGE, cur[0] ? "&cursor=" : "", cur); cJSON *j = get_json(url); if (!j) { ok = 0; break; }
         wb_page(&b, j); const cJSON *pgn = js_obj(j, "pagination"); int more = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(pgn, "has_more")); snprintf(cur, sizeof cur, "%s", js_str(pgn, "next_cursor", "")); cJSON_Delete(j);
@@ -166,29 +176,31 @@ static void *w_run(void *a) { WJob *k = a; plat_thread_background(5); char url[6
         char *t = k->d ? wd_json(k->d, k->nw) : NULL; if (t) { char tmp[1400]; snprintf(tmp, sizeof tmp, "%s.tmp", k->path); FILE *f = fopen(tmp, "wb"); size_t len = strlen(t);
           if (f) { size_t w = fwrite(t, 1, len, f); fclose(f); if (w == len) rename(tmp, k->path); else remove(tmp); } free(t); } }
       else free(b.r); }
-    if (strcmp(k->np, k->pacts)) { snprintf(url, sizeof url, API "/sync/playback?apikey=%s&limit=100", k->key); cJSON *j = get_json(url); if (cJSON_IsArray(j)) { k->p = plays_of(j, &k->np_n); k->haveP = 1; } cJSON_Delete(j); } }
+    if (strcmp(k->np, k->pacts)) { snprintf(url, sizeof url, API "/sync/playback?apikey=%s&limit=100", k->key); cJSON *j = get_json(url); if (cJSON_IsArray(j)) { k->p = plays_of(j, &k->np_n); k->haveP = 1; } cJSON_Delete(j); }
+    if (strcmp(k->nr, k->racts)) { k->rAt = (long long)time(NULL); k->rr = ratings_read(k->key, &k->nr_n); k->haveR = k->rr != NULL; } }
   net_file("", w_done, k); return NULL; }
 static void w_start(WJob *k) { pthread_t t; if (pthread_create(&t, NULL, w_run, k) == 0) { pthread_detach(t); return; } w_run(k); }
 static int pb_dropped(long long pid) { const cJSON *d = store_node("mdbPbDrop"), *e; if (cJSON_IsArray(d)) cJSON_ArrayForEach(e, d) if (cJSON_IsNumber(e) && (long long)e->valuedouble == pid) return 1; return 0; }
 static int cmp_play(const void *a, const void *b) { long long x = ((const TwPlay *)a)->at, y = ((const TwPlay *)b)->at; return x < y ? 1 : x > y ? -1 : 0; }
 static void w_done(int st, const unsigned char *b, size_t n, void *ud) { (void)st; (void)b; (void)n; WJob *k = ud;
   if (!k->disk) WS.busy = 0; else WS.writes = 0;
-  if (k->gen != wgen) { wd_free(k->d); free(k->p); free(k); return; } /* (another key or person meanwhile) */
+  if (k->gen != wgen) { wd_free(k->d); free(k->p); free(k->rr); free(k); return; } /* (another key or person meanwhile) */
   if (k->haveW && (!k->disk || !WM)) { wd_free(WM); WM = k->d; k->d = NULL; snprintf(WS.wacts, sizeof WS.wacts, "%s", k->nw); wver++; fprintf(stderr, "[mdblist] watched%s: %d entries\n", k->disk ? ", kept" : "", WM->n); }
   if (k->haveP) { int m = 0; for (int i = 0; i < k->np_n; i++) if (!pb_dropped(k->p[i].pid)) k->p[m++] = k->p[i]; qsort(k->p, (size_t)m, sizeof *k->p, cmp_play);
     free(WP); WP = k->p; k->p = NULL; nwp = m; snprintf(WS.pacts, sizeof WS.pacts, "%s", k->np); wver++; fprintf(stderr, "[mdblist] %d paused position(s)\n", m); }
   if (!k->disk && !k->ok && st) fprintf(stderr, "[mdblist] last activities not read\n");
-  wd_free(k->d); free(k->p); free(k); }
+  if (k->haveR) { free(WRt); WRt = k->rr; k->rr = NULL; nwr = k->nr_n; WS.rAt = k->rAt; snprintf(WS.racts, sizeof WS.racts, "%s", k->nr); wver++; fprintf(stderr, "[mdblist] %d rating(s)\n", nwr); }
+  wd_free(k->d); free(k->p); free(k->rr); free(k); }
 static void w_path(char *p, size_t cap) { char nm[200]; profiles_person_file("mdblist-watched.json", nm, sizeof nm); snprintf(p, cap, "%s/%s", store_data_dir(), nm); }
 static void w_sync(void) { /* another key or person: what was read goes */
-  unsigned g = mdblist_generation(); if (g == wgen) return; wgen = g; wd_free(WM); WM = NULL; free(WP); WP = NULL; nwp = 0; memset(&WS, 0, sizeof WS); wver++; }
+  unsigned g = mdblist_generation(); if (g == wgen) return; wgen = g; wd_free(WM); WM = NULL; free(WP); WP = NULL; nwp = 0; free(WRt); WRt = NULL; nwr = 0; memset(&WS, 0, sizeof WS); wver++; }
 static void w_tick(void) {
   w_sync(); if (!key[0]) return; double now = app_now();
   if (!WS.loaded) { WS.loaded = 1; WS.nextAt = now + 6; WJob *k = calloc(1, sizeof *k); if (k) { k->disk = 1; k->gen = wgen; w_path(k->path, sizeof k->path); WS.writes = 1; w_start(k); } return; }
   int open = player_open(); if (WS.wasOpen && !open) WS.nextAt = now + W_AFTER; WS.wasOpen = open;
   if (WS.busy || WS.writes || open || now < WS.nextAt) return;
   WS.nextAt = now + W_EVERY; WJob *k = calloc(1, sizeof *k); if (!k) return; k->gen = wgen; snprintf(k->key, sizeof k->key, "%s", key); w_path(k->path, sizeof k->path);
-  snprintf(k->wacts, sizeof k->wacts, "%s", WM ? WS.wacts : ""); snprintf(k->pacts, sizeof k->pacts, "%s", WS.pacts); WS.busy = 1; w_start(k); }
+  snprintf(k->wacts, sizeof k->wacts, "%s", WM ? WS.wacts : ""); snprintf(k->pacts, sizeof k->pacts, "%s", WS.pacts); snprintf(k->racts, sizeof k->racts, "%s", WRt ? WS.racts : ""); WS.busy = 1; w_start(k); }
 void mdbw_check_soon(void) { double now = app_now(); if (WS.nextAt > now + 1) WS.nextAt = now + 1; }
 int mdbw_on(void) { return key[0] != 0; }
 unsigned mdbw_ver(void) { return wver + (key[0] ? 1u : 0u); }
@@ -198,6 +210,7 @@ int mdbw_show(const char *id) { if (!key[0] || !WM || !is_tt(id)) return 0; /* (
   int lo = 0, hi = WM->n; while (lo < hi) { int m = (lo + hi) / 2; if (strcmp(WM->r[m].id, id) < 0) lo = m + 1; else hi = m; } return lo < WM->n && !strcmp(WM->r[lo].id, id) && WM->r[lo].kind > 0; }
 long long mdbw_ep(const char *id, int season, int episode) { if (!key[0] || season < 0 || episode < 0) return -1;
   const WR *r = w_find(id, 1, (unsigned)season << 16 | (unsigned)episode); if (r) return r->at; r = w_find(id, 2, (unsigned)season); return r ? r->at : -1; }
+int mdbw_rating(const char *id, long long *at) { *at = key[0] && WRt ? WS.rAt : 0; if (!*at || !nwr || !is_tt(id)) return 0; RR q; snprintf(q.id, sizeof q.id, "%s", id); const RR *r = bsearch(&q, WRt, (size_t)nwr, sizeof q, cmp_rr); return r ? r->r : 0; }
 int mdbw_plays(const TwPlay **out) { *out = WP; return key[0] ? nwp : 0; } /* (these are asked often, per card: the key as last read, the tick reads it again) */
 void mdbw_play_drop(long long pid) {
   cJSON *d = store_node("mdbPbDrop"); cJSON *c = cJSON_IsArray(d) ? cJSON_Duplicate(d, 1) : cJSON_CreateArray(); if (!c) return; cJSON_AddItemToArray(c, cJSON_CreateNumber((double)pid));

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 void profiles_person_file(const char *base, char *out, size_t cap) { snprintf(out, cap, "%s", base); } /* (main in use: its files keep their names) */
 #include <unistd.h>
 
@@ -18,6 +19,8 @@ int scrobble_state(void) { return state; }
 /* MDBList (core/mdblist.c): none here */
 int mdbw_on(void) { return 0; } unsigned mdbw_ver(void) { return 0; } long long mdbw_movie(const char *id) { return 0; } int mdbw_show(const char *id) { return 0; } long long mdbw_ep(const char *id, int s, int e) { return -1; }
 int mdbw_plays(const struct TwPlay **o) { *o = NULL; return 0; } void mdbw_play_drop(long long pid) {} void mdbw_check_soon(void) {}
+static int mdbR; static long long mdbAt; static char mdbSent[64]; /* MDBList's ratings as read (when), and the last one sent */
+int mdbw_rating(const char *id, long long *at) { *at = mdbAt; return mdbAt ? mdbR : 0; } void mdblist_rate(const char *id, int series, int r) { snprintf(mdbSent, sizeof mdbSent, "%s %d %d", id, series, r); }
 int scrobble_on(void) { return state == TRAKT_LINKED && tracking; }
 double app_now(void) { return clk; }
 int player_open(void) { return playing; }
@@ -120,6 +123,13 @@ int main(void) {
   /* an answer for the old connection is dropped; a failure leaves what shows */
   state = TRAKT_OFF; tick(30); CHECK(nr == nr, "(not connected: nothing)"); state = TRAKT_LINKED;
   tick(1); pump(); tick(6); answer("/sync/last_activities", 500, NULL); CHECK(!tw_movie("tt0000001"), "Trakt failing: nothing invented");
+  /* (this fork) ratings: one set here is kept, sent to MDBList and Trakt, and shown until MDBList's are read again after it */
+  { int n0 = nr; tw_set_rating("tt0000005", "series", 8); const Req *q = lastPost();
+    CHECK(!strcmp(mdbSent, "tt0000005 1 8") && nr == n0 + 1 && q && !strcmp(q->path, "/sync/ratings") && strstr(q->body, "\"shows\":[{\"ids\":{\"imdb\":\"tt0000005\"},\"rating\":8}]"), "a rating sent to both: %s / %s", mdbSent, q ? q->body : "");
+    mdbAt = 1; mdbR = 6; CHECK(tw_rating("tt0000005") == 8, "set here, MDBList read before it: this one");
+    mdbAt = (long long)time(NULL) + 5; CHECK(tw_rating("tt0000005") == 6, "MDBList read after it: MDBList's");
+    mdbAt = 0; tw_set_rating("tt0000005", "series", 0); CHECK(tw_rating("tt0000005") == 0 && !strcmp(lastPost()->path, "/sync/ratings/remove") && !strcmp(mdbSent, "tt0000005 1 0"), "taken away");
+    n0 = nr; tw_set_rating("kitsu:1", "series", 5); tw_set_rating("tt0000005", "movie", 11); CHECK(nr == n0, "not an IMDb id, or out of 0-10: nothing"); }
   snprintf(cmd, sizeof cmd, "rm -rf %s", dataDir); if (system(cmd)) {} cJSON_Delete(root);
   printf(fails ? "%d failed\n" : "all ok\n", fails); return fails ? 1 : 0;
 }

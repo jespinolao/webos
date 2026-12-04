@@ -33,6 +33,7 @@
 #include <time.h>
 #include "core/hit.h"
 #include "core/taste.h"
+#include "core/app.h"
 #include "core/coll.h"
 
 #define EP_W 617.0f   /* episode card 589 + gap */
@@ -189,18 +190,29 @@ static const char *imdb_of(char *buf, size_t cap) {
 /* the mark button: focused, it opens sideways into the three marks (Love, Like, Not for me); Left / Right along them, OK
    sets the one under the focus (the one set already: OK takes it away) */
 static const int MKS[3] = { TASTE_LOVE, TASTE_LIKE, TASTE_NO };
-#define NSEG 4 /* the pill's parts: 0 Watched (the title, or the episode whose reviews are open), 1..3 Love, Like, Not for me */
+#define NSEG 5 /* the pill's parts: 0 Watched (the title, or the episode whose reviews are open), 1..3 Love, Like, Not for me, 4 (this fork) the rating, 1-10 */
+/* (this fork) the rating: shown while it can go somewhere (MDBList, or Trakt connected); OK opens it, Left / Right 0-10, OK sends, Back leaves it */
+static int rEdit, rVal;
+static int nseg(void) { return tw_rating_on() ? NSEG : NSEG - 1; }
+static int cur_rating(void);
 static int eye_ep(const char **lbl, const char **icon, float *w);
 static int seg_eye_on(void);
-static const char *seg_lbl(int j, const char **icon) { if (j == 0) { static char b[64]; const char *l, *ic; float w_; if (eye_ep(&l, &ic, &w_)) { *icon = ic; return l; } btn_label_now(B_EYE, b, sizeof b, icon); return b; } *icon = taste_mark_icon(MKS[j - 1]); return taste_mark_name(MKS[j - 1]); }
-static float mk_w(int j) { static float w[NSEG]; static unsigned lg; if (!w[1] || lg != i18n_gen() + 1) { lg = i18n_gen() + 1; for (int i = 1; i < NSEG; i++) w[i] = 21 + 34 + 12 + text_width(taste_mark_name(MKS[i - 1]), 26, 600, 0) + 26; }
-  if (j == 0) { const char *ic; return 21 + 34 + 12 + text_width(seg_lbl(0, &ic), 26, 600, 0) + 26; } return j > 0 && j < NSEG ? w[j] : BD; } /* (Watched's words change: measured as they are) */
+static const char *seg_lbl(int j, const char **icon) { if (j == 4) { static char b[64]; int r = rEdit ? rVal : cur_rating(); *icon = "star";
+    if (rEdit) { if (r) snprintf(b, sizeof b, "â¹ %d/10 âº", r); else snprintf(b, sizeof b, "â¹ %s âº", T("No rating")); }
+    else if (r) snprintf(b, sizeof b, "%d/10", r); else snprintf(b, sizeof b, "%s", T("Rating")); return b; }
+  if (j == 0) { static char b[64]; const char *l, *ic; float w_; if (eye_ep(&l, &ic, &w_)) { *icon = ic; return l; } btn_label_now(B_EYE, b, sizeof b, icon); return b; } *icon = taste_mark_icon(MKS[j - 1]); return taste_mark_name(MKS[j - 1]); }
+static float mk_w(int j) { static float w[NSEG]; static unsigned lg; if (!w[1] || lg != i18n_gen() + 1) { lg = i18n_gen() + 1; for (int i = 1; i < 4; i++) w[i] = 21 + 34 + 12 + text_width(taste_mark_name(MKS[i - 1]), 26, 600, 0) + 26; }
+  if (j == 0 || j == 4) { const char *ic; return 21 + 34 + 12 + text_width(seg_lbl(j, &ic), 26, 600, 0) + 26; } return j > 0 && j < NSEG ? w[j] : BD; } /* (Watched's words change: measured as they are) */
 static float mk_off(int j) { float o = 0; for (int i = 0; i < j && i < NSEG; i++) o += mk_w(i); return o; }
-static float mk_total(void) { return mk_off(NSEG); }
+static float mk_total(void) { return mk_off(nseg()); }
 static int mk_index(int m) { for (int j = 0; j < 3; j++) if (MKS[j] == m) return j + 1; return 1; } /* (arriving: on the mark set, else Love) */
 static double mkPopAt = -10; static int mkPopJ = -1; static Tween mkOnT[NSEG]; /* a part taken: its icon pops (0.34 s), its ring fades in or out */
 static void eye_toggle(void);
-static void mk_set(int j) { char im[32]; if (j < 0 || j >= NSEG) return; if (j == 0) { fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = 0; eye_toggle(); return; } /* (Watched: the title's, or the episode's in its reviews) */
+static int cur_rating(void) { char im[32]; return imdb_of(im, sizeof im)[0] ? tw_rating(im) : 0; }
+static void mk_set(int j) { char im[32]; if (j < 0 || j >= nseg()) return;
+  if (j == 4) { if (!imdb_of(im, sizeof im)[0]) return; sound_play(SND_TOGGLE); fpill_press(&D.pill);
+    if (!rEdit) { int r = tw_rating(im); rEdit = 1; rVal = r ? r : 7; return; } /* (opened: on the rating there, else 7) */
+    rEdit = 0; mkPopAt = app_now(); mkPopJ = 4; if (rVal != tw_rating(im)) { tw_set_rating(im, D.p.it.type, rVal); char t[64]; if (rVal) snprintf(t, sizeof t, "%s: %d/10", T("Rating"), rVal); else snprintf(t, sizeof t, "%s", T("Rating removed")); toast(t, 1600, NULL); } D.ver++; return; } if (j == 0) { fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = 0; eye_toggle(); return; } /* (Watched: the title's, or the episode's in its reviews) */
   if (!imdb_of(im, sizeof im)[0]) return; int m = taste_mark(im) == MKS[j - 1] ? TASTE_NONE : MKS[j - 1]; sound_play(SND_TOGGLE); fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = j; /* (the focus pill presses as Play's does) */ taste_set_mark(im, D.p.it.type, m); D.ver++; app_refresh_boards(); }
 static void make_btns(void) {
   char im[32]; int kinds[MAXBTN], n = 0;
@@ -448,7 +460,7 @@ static void on_meta(cJSON *m, void *ud) {
   if (tmdb_wait(&D.tw, D.p.it.type, ID(), 0, TMDB_WAIT_PAGE)) adopt();
 }
 static void rating_ahead(const Rating *r, void *ud) { (void)r; (void)ud; } /* (kept by the rating module for when the film starts) */
-static void enter(const void *pp) { mkPopJ = -1; mkPopAt = -10; for (int j = 0; j < NSEG; j++) tween_set(&mkOnT[j], 0); /* (a new page: its mark there at once, no pop) */
+static void enter(const void *pp) { rEdit = 0; mkPopJ = -1; mkPopAt = -10; for (int j = 0; j < NSEG; j++) tween_set(&mkOnT[j], 0); /* (a new page: its mark there at once, no pop) */
   spoil_forget();
   if (pp) D.p = *(const DetailParams *)pp;
   if (pp && !strncmp(D.p.it.id, "tt", 2)) { taste_quiet(D.p.it.id, D.p.it.type, TQ_PAGE); taste_row_opened(D.p.it.id); } /* (a page opened again and again without playing: a little interest) */
@@ -511,7 +523,11 @@ static int key_in(int k);
 int detail_page_btn_key(int k) { if (k != K_LEFT && k != K_RIGHT && k != K_OK) return 0; D.zone = 0; return key_in(k); }
 static int key_in(int k) {
   if (D.zone == 0) { int b0 = D.btnIdx, onMk = D.btnIdx < D.nbtn && D.btn[D.btnIdx].kind == B_MARK;
-    if (onMk && k == K_RIGHT && D.mkSel < NSEG - 1) { D.mkSel++; sound_focus(); paint(); return 1; }
+    if (onMk && D.mkSel >= nseg()) D.mkSel = nseg() - 1; /* (the rating gone meanwhile: its key removed) */
+    if (rEdit && (!onMk || D.mkSel != 4)) rEdit = 0;
+    if (rEdit) { if (k == K_LEFT || k == K_RIGHT) { int v = rVal + (k == K_RIGHT ? 1 : -1); if (v >= 0 && v <= 10) { rVal = v; sound_focus(); } else nudge_btn(k); paint(); return 1; }
+      if (k == K_OK) { mk_set(4); paint(); return 1; } if (k == K_BACK) { rEdit = 0; sound_focus(); paint(); return 1; } rEdit = 0; } /* (Up or Down: left as it was) */
+    if (onMk && k == K_RIGHT && D.mkSel < nseg() - 1) { D.mkSel++; sound_focus(); paint(); return 1; }
     if (onMk && k == K_LEFT && D.mkSel > 0) { D.mkSel--; sound_focus(); paint(); return 1; }
     if (k == K_RIGHT) D.btnIdx = D.btnIdx + 1 < D.nbtn ? D.btnIdx + 1 : D.btnIdx;
     else if (k == K_LEFT) D.btnIdx = D.btnIdx > 0 ? D.btnIdx - 1 : 0;
@@ -613,7 +629,7 @@ static void season_focus(int i, int b) { (void)b; ptr_off(); if (D.zone != 1 || 
 static void season_act(int i, int b) { (void)b; ptr_off(); D.zone = 1; if (i != D.seasonIdx) { flush_season(); D.seasonIdx = i; build_eps(); } paint(); }
 static void ep_focus(int i, int b) { (void)b; ptr_off(); if (D.zone != 2 || D.epIdx != i) { D.zone = 2; D.epIdx = i; paint(); } }
 static float bx_of(int i, int rtl, float lx) { return rtl ? lx - D.btn[i].x.v - BD : lx + D.btn[i].x.v; }
-static void mk_focus(int i, int j) { ptr_off(); if (D.col >= 2) return; if (D.zone != 0 || D.btnIdx != i || D.mkSel != j) { flush_season(); D.btnIdx = i; D.zone = 0; D.mkSel = j; paint(); } }
+static void mk_focus(int i, int j) { ptr_off(); if (D.col >= 2) return; if (j != 4) rEdit = 0; if (D.zone != 0 || D.btnIdx != i || D.mkSel != j) { flush_season(); D.btnIdx = i; D.zone = 0; D.mkSel = j; paint(); } }
 static void mk_act(int i, int j) { mk_focus(i, j); mk_set(j); }
 static int seg_eye_on(void) { Item ep; return revpanel_page_episode(&ep) ? lib_is_marked_watched(&ep) : DC.wNow; }
 /* the mark button open: one capsule, Watched then the three marks side by side; the one set carries a chosen filter's accent ring (as
@@ -623,7 +639,7 @@ static void draw_mark(const Btn *b, int i, int rtl, float lx, float fo, float fy
   float la = b->la.v, tot = BD + (mk_total() - BD) * (b->f ? 1.0f : la), left = rtl ? lx - b->x.v - tot : lx + b->x.v;
   gfx_rrect(left + fo, fy, tot, BD, BD / 2, col_alpha(WHITE_A(46), 1 - 0.5f * b->fb.v));
   gfx_clip_push(left + fo, fy, tot, BD);
-  for (int j = 0; j < NSEG; j++) { float w = mk_w(j), sx = rtl ? lx - b->x.v - mk_off(j) - w : lx + b->x.v + mk_off(j); int on = j == 0 ? seg_eye_on() : DC.mark == MKS[j - 1], sel = b->f && j == D.mkSel; const char *sic, *slb = seg_lbl(j, &sic);
+  for (int j = 0; j < nseg(); j++) { float w = mk_w(j), sx = rtl ? lx - b->x.v - mk_off(j) - w : lx + b->x.v + mk_off(j); int on = j == 0 ? seg_eye_on() : j == 4 ? cur_rating() > 0 : DC.mark == MKS[j - 1], sel = b->f && j == D.mkSel; const char *sic, *slb = seg_lbl(j, &sic);
     if (on && mkPopJ != j && mkOnT[j].to < 0.5f) tween_set(&mkOnT[j], 1); else tween_to(&mkOnT[j], on ? 1 : 0, 0.22f, EASE_CSS_EASE); tween_tick(&mkOnT[j], app_dt()); /* (set before this page: there at once; taken here: fades in) */
     float ok = mkOnT[j].v * (sel ? 0 : 1); if (ok > 0.003f) gfx_ring(sx + fo + 4, fy + 4, w - 8, BD - 8, (BD - 8) / 2, 2, col_alpha(ACC2, 0.9f * ok));
     uint32_t fg = sel ? ACC_FG : on ? WHITE_A(255) : WHITE_A(215);

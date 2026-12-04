@@ -25,6 +25,7 @@ struct TwPlay;
 long long mdbw_movie(const char *id);                       /* when it was last watched (s), 0 not watched */
 int       mdbw_show(const char *id);                        /* any of it watched */
 long long mdbw_ep(const char *id, int season, int episode); /* the episode's (or its whole season's) time, -1 not watched */
+int       mdbw_rating(const char *id, long long *at);       /* the account's rating of a film or show, 0 none; at: when the ratings were read (0 never) */
 int       mdbw_plays(const struct TwPlay **out);            /* paused positions, newest first */
 void      mdbw_play_drop(long long pid);                    /* dismissed: hidden here (MDBList can't delete one) */
 int       mdbw_on(void);                                    /* a key, as last read (cheap: asked per card) */
