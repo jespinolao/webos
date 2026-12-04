@@ -11,7 +11,7 @@
 #include "core/net.h"
 typedef struct MkvSession MkvSession;
 enum { MKV_STARTING = 0, MKV_HARVESTING = 1, MKV_FALLBACK = -1 };
-typedef struct { int n; char lang[16], name[128], codec[32]; int def, forced, sdh, text; } MkvTrack;   /* n = order among the file's subtitle tracks */
+typedef struct { int n; char lang[16], name[128], codec[32]; int def, forced, sdh, text, lines; } MkvTrack;   /* n = order among the file's subtitle tracks; lines: its index points, one a line (-1 not known yet or no index) */
 typedef struct { double s, e; const char *t; int an; float x, y; uint32_t color; int italic, bold, layer; } MkvLine; /* an 1-9 (0 = bottom centre), x/y in % of the frame (-1 = none), color 0 = the viewer's */
 typedef struct { double s, e; char name[96]; } MkvChapter;          /* seconds; e -1 when unknown */
 typedef struct { int n, num; char lang[16], name[128], codec[32]; int channels, def; } MkvAudio;  /* n = order among the file's audio tracks, num its track number */

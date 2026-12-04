@@ -1066,7 +1066,8 @@ const char *mkv_error(MkvSession *s) { return s ? s->err : "none"; }
 int mkv_tracks(MkvSession *s, MkvTrack *out, int max) {
   if (!s) return 0; lock(s); int n = 0;
   if (s->listed) for (int k = 0; k < s->info.ntr; k++) { Track *t = &s->info.tr[k]; if (t->type != 17) continue;
-    if (n < max) { MkvTrack *o = &out[n]; memset(o, 0, sizeof *o); o->n = t->n; snprintf(o->lang, sizeof o->lang, "%s", t->lang); snprintf(o->name, sizeof o->name, "%s", t->name); snprintf(o->codec, sizeof o->codec, "%s", t->codec); o->def = t->def; o->forced = t->forced; o->sdh = t->sdh; o->text = t->kind == 1 || t->kind == 2; }
+    if (n < max) { MkvTrack *o = &out[n]; memset(o, 0, sizeof *o); o->n = t->n; snprintf(o->lang, sizeof o->lang, "%s", t->lang); snprintf(o->name, sizeof o->name, "%s", t->name); snprintf(o->codec, sizeof o->codec, "%s", t->codec); o->def = t->def; o->forced = t->forced; o->sdh = t->sdh; o->text = t->kind == 1 || t->kind == 2;
+      o->lines = -1; for (int j = 0; j < s->nts; j++) if (s->ts[j].tr == t && s->ts[j].state >= 1 && !s->ts[j].scan) o->lines = s->ts[j].total; }
     n++; }
   unlock(s); return n < max ? n : max;
 }
