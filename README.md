@@ -10,6 +10,19 @@
 
 <p align="center">A native app for Stremio addons, written in C.</p>
 
+> **This is a personal fork** of [stremio-origin/webos](https://github.com/stremio-origin/webos), on branch `personal`. It is the official app plus these changes, each also offered upstream:
+>
+> | Change | Upstream PR |
+> |---|---|
+> | Library: a fully watched series shows under Watched (told from its cached episodes) | [#148](https://github.com/stremio-origin/webos/pull/148) |
+> | Library: Watched lists every watched title, saved to the Library or not | [#149](https://github.com/stremio-origin/webos/pull/149) |
+> | Dismiss rewinds the title, as the official apps do, and works in the Library | [#150](https://github.com/stremio-origin/webos/pull/150) |
+> | Library: a series partly watched is In progress | [#151](https://github.com/stremio-origin/webos/pull/151) |
+> | Trakt: a switch so unmarking removes from Trakt's history (off by default) | [#152](https://github.com/stremio-origin/webos/pull/152) |
+> | MDBList: what you watch and mark goes to your MDBList history (key from the phone, Settings › Keys) | [#153](https://github.com/stremio-origin/webos/pull/153) |
+>
+> No builds are published here: build it yourself with `tools/build.sh webos` and your own keys (see below and `NOTICE-keys.md`). Everything else, including the rest of this README, is upstream's.
+
 <p align="center"><em>Stremio™ is a trademark of its owner. Stremio Origin is independent and unofficial, and is not affiliated with, endorsed by or sponsored by Stremio. LG is a trademark of its owner; its logo only shows which platform this is for.</em></p>
 
 <p align="center">You bring your own Stremio account and your own addons. The app ships empty and plays only the stream links your addons return.</p>
