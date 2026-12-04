@@ -86,8 +86,8 @@ static void load(void) {
     o->year = atoi(js_str(x, "year", "")); if (!o->year) o->year = atoi(js_str(x, "releaseInfo", ""));
     o->added = iso_ms(cJSON_GetObjectItemCaseSensitive(x, "_ctime")); if (!o->added) o->added = iso_ms(cJSON_GetObjectItemCaseSensitive(x, "_mtime"));
     o->seen = iso_ms(cJSON_GetObjectItemCaseSensitive(st, "lastWatched"));
-    CwInfo ci; o->cw = lib_cw_info(it, &ci) && !notify_cw_hidden(x, 0); /* (dismissed by hand: not In progress) */ if (o->cw) { o->pct = ci.pct; o->left = ci.leftMin; it->progress = ci.pct; it->left = ci.leftMin; }
-    o->done = lib_item_watched(it);
+    CwInfo ci; o->cw = lib_cw_info(it, &ci); if (o->cw) { o->pct = ci.pct; o->left = ci.leftMin; it->progress = ci.pct; it->left = ci.leftMin; }
+    o->done = lib_item_watched(it); o->started = !strcmp(it->type, "series") && lib_series_started(x); /* (episodes of it watched: In progress until every aired one is) */
     sb_poster_of(it, o->poster, sizeof o->poster);
   }
   L.nreal = L.nall;
@@ -115,7 +115,7 @@ static int pass(const LibIt *o, int f) {
   if (o->ckey[0] || f == F_COLL) return o->ckey[0] && f == F_COLL; /* (a collection's card: under Collections only) */
   if (o->hist) return f == 5 && o->done; /* watched outside the Library: under Watched only */
   switch (f) { case 0: return 1; case 1: return !strcmp(o->it.type, "movie"); case 2: return !strcmp(o->it.type, "series");
-    case 4: return o->cw; case 5: return o->done; default: return !o->done && !o->cw; } /* (3: Collections, above) */
+    case 4: return o->cw || (o->started && !o->done); case 5: return o->done; default: return !o->done && !o->cw && !o->started; } /* (3: Collections, above) */
 }
 static int sort_key(void) { const char *s = store_get("libSort", "added"); for (int i = 0; i < 4; i++) if (!strcmp(s, S_KEY[i])) return i; return 0; }
 static int g_sk;

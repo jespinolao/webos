@@ -99,6 +99,7 @@ void lib_set_watched(const Item *it, const cJSON *videos, int on); /* by hand: a
 void lib_episode_watched(const Item *it, const cJSON *videos); /* it->videoId and every aired one before it watched, the series' place on to the next aired one (videos NULL: the cached list) */
 int  lib_movie_watched(const cJSON *lit);
 int  lib_series_watched(const cJSON *lit, const cJSON *videos);
+int  lib_series_started(const cJSON *lit); /* an episode of it marked watched */
 void lib_set_eps_watched(cJSON *lit, const cJSON *videos, const char **epIds, int n, int on);
 void lib_set_movie_watched(cJSON *lit, int on);
 #define WATCH_MAX 4096 /* the episodes a series' watched marks cover (One Piece is past 1100) */
