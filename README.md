@@ -24,7 +24,7 @@
 > | No About page, no support card and no update check: they belong to the official app (its donations, Discord, and updates that would replace this fork) | this fork only |
 > | MDBList read back: its watched history marks cards and episodes, and its paused positions join Continue Watching (with Trakt's, or alone without Trakt) | this fork only |
 > | Home: two MDBList Watchlist rows (films, series) when a key is in | this fork only |
-> | Rating on the real 1-10 scale (MDBList and Trakt): a Rating part in the title page's mark pill, Left / Right to pick, OK sends; your MDBList ratings shown there | this fork only |
+> | Title page: Watched, the marks (Love / Like / Not for me) and a Rating button apart. Rating opens ten stars (the real 1-10 scale of MDBList and Trakt): Left / Right to pick, OK sends; your MDBList ratings shown | this fork only |
 >
 > No builds are published here: build it yourself with `tools/build.sh webos` and your own keys (see below and `NOTICE-keys.md`). Everything else, including the rest of this README, is upstream's.
 

@@ -416,6 +416,7 @@ int main(int argc, char **argv) {
     Uint32 tCpu1 = SDL_GetTicks(); accPump += tCpu1 - tC;
     static int glFinishDev = -1; if (glFinishDev < 0) glFinishDev = getenv("SB_GLFINISH") != NULL; /* development: the GPU's own time shows as "gpu" */
     Uint64 tG0 = SDL_GetPerformanceCounter(); if (glFinishDev) glFinish(); Uint64 tG1 = SDL_GetPerformanceCounter();
+    if (frame % 30 == 7) { struct stat sst; char sp3[1200], so3[1200]; snprintf(sp3, sizeof sp3, "%s/sb_shot2_now", plat_data_dir()); if (!stat(sp3, &sst) && !remove(sp3)) { int dw3, dh3; SDL_GL_GetDrawableSize(win, &dw3, &dh3); snprintf(so3, sizeof so3, "%s/sb_shot.png", plat_data_dir()); screenshot(so3, dw3, dh3); } } /* (this fork, development: the frame as drawn, before it is shown: after, the TV's buffer reads black) */
     SDL_GL_SwapWindow(win); Uint32 tSwap = SDL_GetTicks();
     { /* the rate the screen really takes frames at: a webOS 4 TV takes 48 a second, not its panel's 60 (paced at 60, a
          fifth of the frames were never shown and all motion ran at four fifths of its speed). Measured once, at the first
