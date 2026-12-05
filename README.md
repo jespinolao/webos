@@ -31,6 +31,7 @@
 > | Library counts: each show's Watched is kept as last worked out, so Watched / Not watched show at once instead of climbing each time the Library opens (a show's episode list lives in a small cache the pictures push out) | this fork only |
 > | `tools/sync-upstream.sh`: brings a new official release into this branch, stopping at conflicts | this fork only |
 > | Audio "Spanish (LA)": the best stream prefers a release that says Latino, then plain Spanish, then Castellano, before English (before, the setting was not known there and English came first); in a Dual file, the Latino track over the Castellano one | this fork only |
+> | Calendar tab (after Library): the month as a grid with the posters of each day, and the day's list beside it. The episodes of your series (Library, and series watched before even if removed; new seasons marked), the release of saved films not watched yet, and the next film of a collection you watched (TMDB's date). CH+ / CH− change the month | this fork only |
 >
 > No builds are published here: build it yourself with `tools/build.sh webos` and your own keys (see below and `NOTICE-keys.md`). Everything else, including the rest of this README, is upstream's.
 
