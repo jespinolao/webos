@@ -153,7 +153,7 @@ static void draw(void) {
     text_draw(hd, hx, GY - 46, 34, 800, WHITE_A(255), -0.4f, PW, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
     int dd = days_from_today(C.sy, C.sm, C.sd); char nn[12], rel[64]; snprintf(nn, sizeof nn, "%d", dd < 0 ? -dd : dd);
     snprintf(rel, sizeof rel, "%s", dd == 0 ? T("Today") : dd == 1 ? T("Tomorrow") : dd == -1 ? T("Yesterday") : dd > 0 ? T1("In {n} days", "n", nn) : T1("{n} days ago", "n", nn));
-    text_draw(rel, hx, GY + 2, 24, 700, ACC2 | 0xff000000u, 0, PW, rtl ? ALIGN_RIGHT : ALIGN_LEFT); }
+    text_draw(rel, hx, GY + 2, 24, 700, col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.5f), 0, PW, rtl ? ALIGN_RIGHT : ALIGN_LEFT); }
   int n = C.cnt[C.sd], listF = !topNav.active && C.mode == 1; float lx = rtl ? 48 : PX;
   if (!n) text_draw(cal_busy() && !C.total ? T("Looking for release dates\xe2\x80\xa6") : T("Nothing comes out this day."), rtl ? 48 + PW : PX, LY + 10, 26, 500, WHITE_A(160), 0, PW, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   gfx_clip_push(lx - 12, LY - 12, PW + 24, LROWS * RH + 12);
