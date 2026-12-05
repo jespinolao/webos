@@ -977,12 +977,24 @@ static void auto_audio_original(void) {
   if (pick < 0) { fprintf(stderr, "[audio] Original: no %s track in this file, its own stays\n", ol); return; }
   if (ts[pick].idx == video_audio_current()) { fprintf(stderr, "[audio] Original: %s already plays (%d of %d)\n", ol, pick + 1, n); return; }
   set_audio(ts[pick].idx); fprintf(stderr, "[audio] Original: the %s track (%d of %d: %s)\n", ol, pick + 1, n, ai[pick].name); }
+/* Latin American Spanish asked for and the file has two Spanish dubs ("Dual" releases: Latino and Castellano, both
+   "spa"): which one is the Latin American. 2 it says so (its tag es-419 / es-MX, or Latino in its name), 0 it says
+   Spain (es-ES, Castellano, Castilian, España), 1 neither */
+static int aud_lat_rank(const VidTrack *t, const MkvAudio *ma) {
+  char b[300]; snprintf(b, sizeof b, "%s %s %s %s", t->lang, t->name, ma ? ma->lang : "", ma ? ma->name : ""); char l[300]; lower(b, l, sizeof l);
+  if (strstr(l, "es-419") || strstr(l, "es-mx") || strstr(l, "es-la") || strstr(l, "es-us") || strstr(l, "latin") || strstr(l, "latam") || has_word(l, "lat") || strstr(l, "mexic")) return 2;
+  if (strstr(l, "es-es") || strstr(l, "castellano") || strstr(l, "castilian") || strstr(l, "espa\xc3\xb1" "a") || strstr(l, "spain") || strstr(l, "europe")) return 0;
+  return 1; }
 static void auto_audio(void) {
   if (P.autoAudDone) return; const char *want = aud_want(), *an = js_str(show_pref(), "an", ""); if (!*want) { auto_audio_original(); return; } /* (this show's own, else the settings'; neither: Original) */
   VidTrack ts[16]; int n = aud_list(ts, 16); if (!n) return; int pick = -1;
   if (*an) for (int i = 0; i < n; i++) if (lang_match(ts[i].lang, want) && !strcmp(ts[i].name, an) && !aud_bad(&ts[i])) { pick = i; break; } /* the same track by its name */
   if (pick >= 0) { P.autoAudDone = 1; set_audio(ts[pick].idx); fprintf(stderr, "[audio] this show's track: %s\n", an); return; }
   for (int i = 0; i < n; i++) if (lang_match(ts[i].lang, want) && (pick < 0 || (aud_bad(&ts[pick]) && !aud_bad(&ts[i])))) pick = i; /* in that language, one whose sound plays here first */
+  if (pick >= 0 && !strcmp(lang_variant(want), "spl")) { /* Latin American Spanish: of the Spanish tracks that play, the one that says Latino first */
+    MkvAudio ma[16]; int m = mkv && mkv_listed(mkv) ? mkv_audio_tracks(mkv, ma, 16) : 0; int best = aud_lat_rank(&ts[pick], m == n ? &ma[pick] : NULL), was = pick;
+    for (int i = 0; i < n; i++) if (i != pick && lang_match(ts[i].lang, want) && !aud_bad(&ts[i])) { int r = aud_lat_rank(&ts[i], m == n ? &ma[i] : NULL); if (r > best) { best = r; pick = i; } }
+    if (pick != was) fprintf(stderr, "[audio] Latin American Spanish: track %d (says %s) over %d\n", pick + 1, best == 2 ? "Latino" : "nothing of Spain", was + 1); }
   const char *dw = aud_setting();
   if (pick < 0 && *dw && !lang_match(dw, want)) { for (int i = 0; i < n; i++) if (lang_match(ts[i].lang, dw) && (pick < 0 || (aud_bad(&ts[pick]) && !aud_bad(&ts[i])))) pick = i; /* this show's not in this episode: the settings' */
     if (pick >= 0) fprintf(stderr, "[audio] no %s for this show here: the settings' %s\n", want, dw); }

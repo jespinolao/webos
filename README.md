@@ -30,6 +30,7 @@
 > | A seek the TV never answers (no seekDone and no sign of moving on for 20 s, not paused): the film is loaded again there instead of a spinner for good | this fork only |
 > | Library counts: each show's Watched is kept as last worked out, so Watched / Not watched show at once instead of climbing each time the Library opens (a show's episode list lives in a small cache the pictures push out) | this fork only |
 > | `tools/sync-upstream.sh`: brings a new official release into this branch, stopping at conflicts | this fork only |
+> | Audio "Spanish (LA)": the best stream prefers a release that says Latino, then plain Spanish, then Castellano, before English (before, the setting was not known there and English came first); in a Dual file, the Latino track over the Castellano one | this fork only |
 >
 > No builds are published here: build it yourself with `tools/build.sh webos` and your own keys (see below and `NOTICE-keys.md`). Everything else, including the rest of this README, is upstream's.
 

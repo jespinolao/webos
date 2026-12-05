@@ -169,7 +169,7 @@ void best_set_langs(const char *audio, const char *subs) { snprintf(prefAudio, s
 static const struct { const char *code, *w[9], *flag, *flag2; } LANG[] = {
   { "eng", { "english", "eng", NULL }, "\xf0\x9f\x87\xac\xf0\x9f\x87\xa7", "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8" },
   { "fre", { "french", "fre", "fra", "vf", "vff", "vfq", "vfi", "truefrench", "francais" }, "\xf0\x9f\x87\xab\xf0\x9f\x87\xb7", NULL },
-  { "spa", { "spanish", "spa", "esp", "castellano", "latino", "espanol", NULL }, "\xf0\x9f\x87\xaa\xf0\x9f\x87\xb8", "\xf0\x9f\x87\xb2\xf0\x9f\x87\xbd" },
+  { "spa", { "spanish", "spa", "esp", "castellano", "latino", "espanol", "lat", "latam" }, "\xf0\x9f\x87\xaa\xf0\x9f\x87\xb8", "\xf0\x9f\x87\xb2\xf0\x9f\x87\xbd" },
   { "ger", { "german", "ger", "deu", "deutsch", NULL }, "\xf0\x9f\x87\xa9\xf0\x9f\x87\xaa", NULL },
   { "ita", { "italian", "ita", "italiano", NULL }, "\xf0\x9f\x87\xae\xf0\x9f\x87\xb9", NULL },
   { "por", { "portuguese", "por", "dublado", "portugues", NULL }, "\xf0\x9f\x87\xb5\xf0\x9f\x87\xb9", "\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7" },
@@ -206,10 +206,16 @@ static LangSet langs_named(const char *raw, const char *l) { LangSet m = 0; for 
     for (int k = 0; k < 9 && LANG[i].w[k] && !f; k++) if (has_word(l, LANG[i].w[k])) f = 1;
     if (!f && LANG[i].flag && strstr(raw, LANG[i].flag)) f = 1; if (!f && LANG[i].flag2 && strstr(raw, LANG[i].flag2)) f = 1;
     if (f) m |= 1ull << i; } return m; }
-static int lang_index(const char *code) { for (int i = 0; i < NLANG; i++) if (code && !strcmp(LANG[i].code, code)) return i; return -1; }
+static int lang_index(const char *code) { if (code && !strcmp(code, "spl")) code = "spa"; /* (Latin American Spanish: Spanish, its variant weighed below) */
+  for (int i = 0; i < NLANG; i++) if (code && !strcmp(LANG[i].code, code)) return i; return -1; }
+/* Latin American Spanish asked for: a release that says Latino over one that says Castellano (Spain's dub), which
+   still comes before English; one that says neither, between them */
+static int lat_words(const char *l) { return has_word(l, "latino") || has_word(l, "lat") || has_word(l, "latam") || has_word(l, "latinoamerica") || has_word(l, "latinoamericano"); }
+static int cast_words(const char *l) { return has_word(l, "castellano") || has_word(l, "cast") || has_word(l, "castilian") || has_word(l, "espana"); }
 static int lang_score(const char *raw, const char *l) { int ia = lang_index(prefAudio), is = lang_index(prefSubs), ie = lang_index("eng"); if (ia < 0) ia = ie; /* (no audio language set: English) */
   LangSet m = langs_named(raw, l); int multi = has_word(l, "multi") || has_word(l, "dual") || strstr(l, "multi audio") != NULL, sc = 0;
   if (ia >= 0 && m) { if (m & (1ull << ia)) sc += 60; else if (ie >= 0 && (m & (1ull << ie))) sc += 0; else if (multi) sc -= 20; else sc -= 160; } /* the user's audio named: first; else English (as one with none named, the original); only others named: last */
+  if (!strcmp(prefAudio, "spl") && (m & (1ull << ia))) { if (lat_words(l)) sc += 15; else if (cast_words(l)) sc -= 30; }
   if (is >= 0 && is != ia) { const char *sw[] = { "vost", "vostfr", "subbed", "subs", "sub", NULL }; int subWord = 0; for (int k = 0; sw[k]; k++) if (has_word(l, sw[k])) subWord = 1; if (subWord && (m & (1ull << is))) sc += 12; }
   return sc; }
 static int rate(const Stream *s, const TvCaps *c, double mbps, double dur, BestRate *o, int *resOut) {

@@ -139,7 +139,7 @@ static float lib_signal(const cJSON *l, double *t) {
   if (!strcmp(ty, "movie")) { int fin = tw > 0 || fw > 0 || (du > 0 && ow >= 0.9 * du); if (tw >= 2) return 4; if (fin) return 1; if (idle > 14 * 86400.0 && du > 0 && ow < 0.2 * du) return -1; return 0.5f; }
   if (ow >= 90 * 60000.0 || fw > 0) return 1; if (idle > 14 * 86400.0 && ow < 60 * 60000.0) return -1; return 0.5f; }
 static void lang2(const char *v, char *out) { /* a language setting as ISO 639-1 */
-  static const char *const M[][2] = { { "eng", "en" }, { "fre", "fr" }, { "fra", "fr" }, { "ger", "de" }, { "deu", "de" }, { "spa", "es" }, { "ita", "it" }, { "por", "pt" }, { "ara", "ar" }, { "rus", "ru" }, { "tur", "tr" }, { "dut", "nl" }, { "nld", "nl" }, { "pol", "pl" },
+  static const char *const M[][2] = { { "eng", "en" }, { "fre", "fr" }, { "fra", "fr" }, { "ger", "de" }, { "deu", "de" }, { "spa", "es" }, { "spl", "es" }, { "ita", "it" }, { "por", "pt" }, { "ara", "ar" }, { "rus", "ru" }, { "tur", "tr" }, { "dut", "nl" }, { "nld", "nl" }, { "pol", "pl" },
     { "swe", "sv" }, { "dan", "da" }, { "nor", "no" }, { "fin", "fi" }, { "gre", "el" }, { "ell", "el" }, { "hun", "hu" }, { "cze", "cs" }, { "ces", "cs" }, { "rum", "ro" }, { "ron", "ro" }, { "bul", "bg" }, { "hrv", "hr" }, { "srp", "sr" }, { "ukr", "uk" }, { "vie", "vi" },
     { "ind", "id" }, { "per", "fa" }, { "fas", "fa" }, { "slo", "sk" }, { "slk", "sk" }, { "jpn", "ja" }, { "kor", "ko" }, { "chi", "zh" }, { "zho", "zh" }, { "hin", "hi" }, { NULL, NULL } };
   out[0] = 0; if (!v || !*v) return; char l[8]; int n = 0; for (; v[n] && n < 7 && v[n] != '-' && v[n] != '_'; n++) l[n] = (char)(v[n] | 32); l[n] = 0;
