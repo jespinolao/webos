@@ -134,6 +134,7 @@ static void tab_go(int t) { if (t == R.tab || t < 0 || t >= R.ntab) return; R.ta
 static void select_sel(int sel) { if (sel == R.sel || sel < 0 || sel > R.ns) return; R.sel = sel; R.season = sel ? R.seasonList[sel - 1] : 0; R.rv = reviews_get(R.it.type, R.it.id, R.season, 0); R.cIdx = 0; R.expanded = -1; R.animN = 0; R.tab = 0; /* (what stays the same stays; what changes fades in by itself) */ qt_set(&R.listY, 0); fpill_snap(&R.cpill); sound_play(SND_TOGGLE); }
 static int key(int k) {
   if (R.closing) { if (!R.open) return 1; finish(); return 1; }
+  if (R.zone == 0 && R.page && (k == K_BACK || k == K_UP || k == K_DOWN)) { extern int detail_page_btn_close(void); if (detail_page_btn_close() && k == K_BACK) { sound_focus(); return 1; } } /* (this fork) the marks or the stars open: Back closes them, Up / Down close them and go on */
   if (k == K_BACK) { close_panel(); return 1; }
   if (R.zone == 0 && R.page) { /* in the page: its own row is the title page's buttons, held at the top */
     if (k == K_DOWN) { if (R.stackSeason) { R.zone = 2; sound_focus(); } else if (R.rv->nc) { R.zone = 3; sound_focus(); } else if (key_card()) { R.zone = 1; sound_focus(); } else nudge_start(&R.nudge, k); } /* (the buttons, the seasons, the tabs, the comments: top to bottom) */

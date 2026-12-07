@@ -226,7 +226,7 @@ static void make_btns(void) {
   if (trailer_available(D.meta, ID())) kinds[n++] = B_TRAILER;
   if (D.collKey[0] && D.collN >= 2) kinds[n++] = B_COLL; /* (in a collection: before Similar) */
   kinds[n++] = B_SIMILAR; kinds[n++] = B_LIB; if (imdb_of(im, sizeof im)[0] && is_series()) kinds[n++] = B_REVIEWS; /* (a film: Down reaches its reviews; a series' Down is its episodes) */
-  kinds[n++] = B_EYE; if (SB_TASTE_MARKS && imdb_of(im, sizeof im)[0]) kinds[n++] = B_MARK; if (imdb_of(im, sizeof im)[0] && tw_rating_on() && (!is_series() || revpanel_page_episode(NULL))) kinds[n++] = B_RATE; /* (a series: only with an episode open, the one it rates) */ /* (this fork: Watched a button of its own, the mark pill only the marks and the rating) */ /* (Watched is the mark pill's first part; alone only where there are no marks) */
+  kinds[n++] = B_EYE; if (SB_TASTE_MARKS && imdb_of(im, sizeof im)[0] && !revpanel_page_episode(NULL)) kinds[n++] = B_MARK; /* (this fork: a mark is the whole title's, so not in an episode's page) */ if (imdb_of(im, sizeof im)[0] && tw_rating_on() && (!is_series() || revpanel_page_episode(NULL))) kinds[n++] = B_RATE; /* (a series: only with an episode open, the one it rates) */ /* (this fork: Watched a button of its own, the mark pill only the marks and the rating) */ /* (Watched is the mark pill's first part; alone only where there are no marks) */
   int same = n == D.nbtn; for (int i = 0; same && i < n; i++) same = D.btn[i].kind == kinds[i];
   if (!same) { /* the buttons change (a trailer or the reviews became known): laid out again in place */
     for (int i = 0; i < n; i++) { Btn *b = &D.btn[i]; int keep = i < D.nbtn ? 1 : 0; float x = keep ? b->x.v : (i ? D.btn[i - 1].x.v + BD + BG : 0); memset(b, 0, sizeof *b); b->kind = kinds[i]; qt_set(&b->x, x); }
@@ -339,7 +339,7 @@ static struct {
 const char *detail_rate_key(char *b, size_t cap);
 static void dc_check(void) {
   unsigned f = app_frame(); if (f != DC.frame || !DC.ok) { DC.frame = f; DC.mnNow = (long)(time(NULL) / 60); }
-  { static int epO = -1; int eo = revpanel_page_episode(NULL); if (eo != epO) { epO = eo; if (D.meta) make_btns(); } } /* (this fork) an episode opened or closed: the Rating button comes or goes */
+  { static int epO = -1; int eo = revpanel_page_episode(NULL); if (eo != epO) { epO = eo; mkOpen = 0; rEdit = 0; if (D.meta) make_btns(); } } /* (this fork) an episode opened or closed: the Rating button comes or goes */
   { static char rk[48]; static int rv = -1; char k[48]; detail_rate_key(k, sizeof k); int v = k[0] ? tw_rating(k) : 0; /* (this fork) the rating's words follow the episode open: another episode, or its rating changed, says its own */
     if (DC.ok && (v != rv || strcmp(k, rk))) { snprintf(rk, sizeof rk, "%s", k); rv = v; btn_label_now(B_RATE, DC.btnLbl[B_RATE], sizeof DC.btnLbl[B_RATE], &DC.btnIcon[B_RATE]); DC.btnW[B_RATE] = text_width(DC.btnLbl[B_RATE], 26, 600, 0); } }
   if (DC.ok && DC.ver == D.ver && DC.lv == lib_version() && DC.lg == i18n_gen() && DC.mn == DC.mnNow && DC.tv == taste_version()) return;
@@ -534,6 +534,7 @@ static void not_aired(const char *vid) {
   detail_open_streams(vid); streams_empty_note(m); /* the list opens as usual; if nothing is there, these words take its place */
 }
 static int key_in(int k);
+int detail_page_btn_close(void) { int was = mkOpen || rEdit; mkOpen = 0; rEdit = 0; if (was) paint(); return was; } /* (this fork) the episode page: the marks or the stars open closed first */
 int detail_page_btn_key(int k) { if (k != K_LEFT && k != K_RIGHT && k != K_OK) return 0; D.zone = 0; return key_in(k); }
 static int key_in(int k) {
   if (D.zone == 0) { int b0 = D.btnIdx, onMk = D.btnIdx < D.nbtn && D.btn[D.btnIdx].kind == B_MARK;
@@ -542,7 +543,7 @@ static int key_in(int k) {
     if (rEdit) { if (k == K_LEFT || k == K_RIGHT) { int v = rVal + (k == K_RIGHT ? 1 : -1); if (v >= 0 && v <= 10) { rVal = v; sound_focus(); } else nudge_btn(k); paint(); return 1; }
       if (k == K_OK) { fpill_press(&D.pill); rate_ok(); paint(); return 1; } if (k == K_BACK) { rEdit = 0; sound_focus(); paint(); return 1; } rEdit = 0; } /* (Up or Down: left as it was) */
     if (mkOpen && !onMk) mkOpen = 0;
-    if (onMk && mkOpen) { if (k == K_RIGHT || k == K_LEFT) { int j = D.mkSel + (k == K_RIGHT ? 1 : -1); if (j >= 1 && j <= 3) { D.mkSel = j; sound_focus(); } else nudge_btn(k); paint(); return 1; } /* (open: Left / Right along the three marks, OK sets one and closes, Back closes) */
+    if (onMk && mkOpen) { if (k == K_RIGHT || k == K_LEFT) { int j = D.mkSel + (k == K_RIGHT ? 1 : -1); if (j >= 1 && j <= 3) { D.mkSel = j; sound_focus(); paint(); return 1; } mkOpen = 0; } /* (past either end: closed, on to the next button) */ /* (open: Left / Right along the three marks, OK sets one and closes, Back closes) */
       if (k == K_BACK) { mkOpen = 0; sound_focus(); paint(); return 1; } if (k != K_OK) mkOpen = 0; }
     if (k == K_RIGHT) D.btnIdx = D.btnIdx + 1 < D.nbtn ? D.btnIdx + 1 : D.btnIdx;
     else if (k == K_LEFT) D.btnIdx = D.btnIdx > 0 ? D.btnIdx - 1 : 0;
