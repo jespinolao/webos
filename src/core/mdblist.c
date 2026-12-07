@@ -113,7 +113,7 @@ extern int player_open(void); extern double app_now(void); extern void plat_thre
 #define W_MAXPAGES 40
 typedef struct { char id[16]; int kind; unsigned k; long long at; } WR;   /* kind 0 a film, 1 an episode (k = season << 16 | number), 2 a whole season (k = season) */
 typedef struct { WR *r; int n; } WD;                                     /* sorted by id, kind, k */
-typedef struct { char id[16]; int r; } RR;                               /* a rating of the account's: a film or a show, 1-10 */
+typedef struct { char id[32]; int r; } RR;                               /* a rating of the account's: a film or a show ("tt1"), an episode ("tt1:1:5"), 1-10 */
 static WD *WM; static TwPlay *WP; static RR *WRt; static int nwp, nwr; static unsigned wver = 1, wgen; static struct { int loaded, busy, wasOpen, writes; double nextAt; long long rAt; char wacts[160], pacts[160], racts[64]; } WS;
 static long long iso_t(const char *s) { struct tm t; memset(&t, 0, sizeof t);
   if (!s || sscanf(s, "%d-%d-%dT%d:%d:%d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec) != 6) return 0;
@@ -148,12 +148,15 @@ static TwPlay *plays_of(const cJSON *j, int *n) { /* /sync/playback, as Trakt's 
   return p; }
 typedef struct { int disk; unsigned gen; char key[96], path[1300], wacts[160], pacts[160], nw[160], np[160], racts[64], nr[64]; int ok, haveW, haveP, haveR, np_n, nr_n; long long rAt; WD *d; TwPlay *p; RR *rr; } WJob;
 static int cmp_rr(const void *a, const void *b) { return strcmp(((const RR *)a)->id, ((const RR *)b)->id); }
-/* /sync/ratings, every page: the films' and shows' (seasons' and episodes' are not shown here) */
+/* /sync/ratings, every page: the films', shows' and (this fork) episodes' (as "tt1:season:episode"; seasons' are not shown here) */
 static cJSON *get_json(const char *url);
 static RR *ratings_read(const char *key, int *n) { char url[600], cur[300] = ""; int cap = 0; RR *r = NULL; *n = 0;
   for (int pg = 0; pg < 20; pg++) { snprintf(url, sizeof url, API "/sync/ratings?apikey=%s&limit=1000%s%s", key, cur[0] ? "&cursor=" : "", cur); cJSON *j = get_json(url); if (!j) { free(r); return NULL; }
     for (int s = 0; s < 2; s++) { const cJSON *e; cJSON_ArrayForEach(e, js_arr(j, s ? "shows" : "movies")) { const char *id = js_str(js_obj(js_obj(e, s ? "show" : "movie"), "ids"), "imdb", ""); int v = (int)js_num(e, "rating", 0); if (!is_tt(id) || v < 1 || v > 10) continue;
       if (*n == cap) { int c = cap ? cap * 2 : 128; RR *q = realloc(r, sizeof *q * (size_t)c); if (!q) break; r = q; cap = c; } snprintf(r[*n].id, sizeof r[*n].id, "%s", id); r[*n].r = v; (*n)++; } }
+    { const cJSON *e; cJSON_ArrayForEach(e, js_arr(j, "episodes")) { const cJSON *x = js_obj(e, "episode"); const char *id = js_str(js_obj(js_obj(x, "show"), "ids"), "imdb", ""); if (!*id) id = js_str(js_obj(js_obj(e, "show"), "ids"), "imdb", "");
+      int v = (int)js_num(e, "rating", 0), sn = (int)js_num(x, "season", -1), en = (int)js_num(x, "number", -1); if (!is_tt(id) || v < 1 || v > 10 || sn < 0 || en < 0) continue;
+      if (*n == cap) { int c = cap ? cap * 2 : 128; RR *q = realloc(r, sizeof *q * (size_t)c); if (!q) break; r = q; cap = c; } snprintf(r[*n].id, sizeof r[*n].id, "%s:%d:%d", id, sn, en); r[*n].r = v; (*n)++; } }
     const cJSON *pgn = js_obj(j, "pagination"); int more = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(pgn, "has_more")); snprintf(cur, sizeof cur, "%s", js_str(pgn, "next_cursor", "")); cJSON_Delete(j); if (!more || !cur[0]) break; }
   if (!r) r = calloc(1, sizeof *r); if (*n) qsort(r, (size_t)*n, sizeof *r, cmp_rr); return r; }
 static cJSON *get_json(const char *url) { size_t len = 0; int st = 0; unsigned char *b = net_fetch_sync_hdr(url, NULL, &len, &st, 30000); cJSON *j = st == 200 && b ? cJSON_Parse((const char *)b) : NULL; free(b); return j; }
@@ -210,7 +213,7 @@ int mdbw_show(const char *id) { if (!key[0] || !WM || !is_tt(id)) return 0; /* (
   int lo = 0, hi = WM->n; while (lo < hi) { int m = (lo + hi) / 2; if (strcmp(WM->r[m].id, id) < 0) lo = m + 1; else hi = m; } return lo < WM->n && !strcmp(WM->r[lo].id, id) && WM->r[lo].kind > 0; }
 long long mdbw_ep(const char *id, int season, int episode) { if (!key[0] || season < 0 || episode < 0) return -1;
   const WR *r = w_find(id, 1, (unsigned)season << 16 | (unsigned)episode); if (r) return r->at; r = w_find(id, 2, (unsigned)season); return r ? r->at : -1; }
-int mdbw_rating(const char *id, long long *at) { *at = key[0] && WRt ? WS.rAt : 0; if (!*at || !nwr || !is_tt(id)) return 0; RR q; snprintf(q.id, sizeof q.id, "%s", id); const RR *r = bsearch(&q, WRt, (size_t)nwr, sizeof q, cmp_rr); return r ? r->r : 0; }
+int mdbw_rating(const char *id, long long *at) { *at = key[0] && WRt ? WS.rAt : 0; if (!*at || !nwr || !id || strncmp(id, "tt", 2) || strlen(id) >= sizeof(((RR *)0)->id)) return 0; RR q; snprintf(q.id, sizeof q.id, "%s", id); const RR *r = bsearch(&q, WRt, (size_t)nwr, sizeof q, cmp_rr); return r ? r->r : 0; }
 int mdbw_plays(const TwPlay **out) { *out = WP; return key[0] ? nwp : 0; } /* (these are asked often, per card: the key as last read, the tick reads it again) */
 void mdbw_play_drop(long long pid) {
   cJSON *d = store_node("mdbPbDrop"); cJSON *c = cJSON_IsArray(d) ? cJSON_Duplicate(d, 1) : cJSON_CreateArray(); if (!c) return; cJSON_AddItemToArray(c, cJSON_CreateNumber((double)pid));
@@ -246,8 +249,10 @@ void mdbrows_fetch(const char *url, NetCb cb, void *ud) {
 
 /* ---- a rating (this fork): the app's marks as MDBList ratings (rating 0: taken away) ---- */
 static void on_rated(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; fprintf(stderr, "[mdblist] rating %s (%d)\n", ud ? "set" : "removed", st); }
-void mdblist_rate(const char *id, int series, int rating) {
+void mdblist_rate(const char *id, int series, int season, int episode, int rating) {
   if (!mdblist_on() || !is_tt(id)) return; cJSON *o = cJSON_CreateObject(), *a = cJSON_AddArrayToObject(o, series ? "shows" : "movies"), *e = cJSON_CreateObject(), *ids = cJSON_AddObjectToObject(e, "ids");
-  cJSON_AddStringToObject(ids, "imdb", id); if (rating > 0) cJSON_AddNumberToObject(e, "rating", rating); cJSON_AddItemToArray(a, e);
+  cJSON_AddStringToObject(ids, "imdb", id); cJSON *r = e; /* (an episode: under its show, by season and number) */
+  if (series && season >= 0 && episode > 0) { cJSON *ss = cJSON_AddArrayToObject(e, "seasons"), *sn = cJSON_CreateObject(); cJSON_AddNumberToObject(sn, "number", season); cJSON *es = cJSON_AddArrayToObject(sn, "episodes"); r = cJSON_CreateObject(); cJSON_AddNumberToObject(r, "number", episode); cJSON_AddItemToArray(es, r); cJSON_AddItemToArray(ss, sn); }
+  if (rating > 0) cJSON_AddNumberToObject(r, "rating", rating); cJSON_AddItemToArray(a, e);
   char *t = cJSON_PrintUnformatted(o); cJSON_Delete(o); if (!t) return; char url[300]; snprintf(url, sizeof url, API "/sync/ratings%s?apikey=%s", rating > 0 ? "" : "/remove", key);
   net_post_hdr_t(url, t, "application/json", "", 20000, on_rated, rating > 0 ? (void *)1 : NULL); free(t); }

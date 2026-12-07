@@ -176,7 +176,7 @@ static void btn_label_now(int kind, char *out, size_t cap, const char **icon) {
     case B_TRAILER: *icon = "trailer"; snprintf(out, cap, "%s", T("Trailer")); break;
     case B_SIMILAR: *icon = "similar"; snprintf(out, cap, "%s", T(SB_TASTE_MORE ? "More like this" : "Similar")); break;
     case B_MARK: { int m = taste_mark(ID()); *icon = taste_mark_icon(m); snprintf(out, cap, "%s", taste_mark_name(m)); break; } /* Love, Like, Not for me, or none yet */
-    case B_RATE: { char im[32]; extern const char *detail_imdb(char *, size_t); int r = tw_rating(detail_imdb(im, sizeof im)); *icon = "star"; if (r) snprintf(out, cap, "%d/10", r); else snprintf(out, cap, "%s", T("Rating")); break; }
+    case B_RATE: { char im[48]; extern const char *detail_rate_key(char *, size_t); int r = tw_rating(detail_rate_key(im, sizeof im)); *icon = "star"; if (r) snprintf(out, cap, "%d/10", r); else snprintf(out, cap, "%s", T("Rating")); break; }
     case B_REVIEWS: *icon = "reviews"; snprintf(out, cap, "%s", T("Reviews")); break;
     case B_COLL: { char nb[16]; snprintf(nb, sizeof nb, "%d", D.collN); *icon = "collection"; snprintf(out, cap, "%s · %s", D.collName[0] ? D.collName : T("Collection"), nb); break; } /* its name and how many films */
     case B_LIB: { int on = lib_has(ID()); *icon = on ? "check" : "plus"; snprintf(out, cap, "%s", T(on ? "In Library" : "Library")); break; }
@@ -209,8 +209,13 @@ static float mk_total(void) { return mk_off(nseg()); }
 static int mk_index(int m) { for (int j = 0; j < 3; j++) if (MKS[j] == m) return j + 1; return 1; } /* (arriving: on the mark set, else Love) */
 static double mkPopAt = -10; static int mkPopJ = -1; static Tween mkOnT[NSEG]; /* a part taken: its icon pops (0.34 s), its ring fades in or out */
 static void eye_toggle(void);
-static int cur_rating(void) { char im[32]; return imdb_of(im, sizeof im)[0] ? tw_rating(im) : 0; }
-const char *detail_imdb(char *b, size_t cap) { return imdb_of(b, cap); }
+/* (this fork) what the rating is for: a film, the film ("tt1"); a series, the episode open below its buttons ("tt1:season:episode"),
+   none while no episode is open (a series is rated by its episodes) */
+const char *detail_rate_key(char *b, size_t cap) { imdb_of(b, cap); if (!b[0]) return b; Item ep;
+  if (revpanel_page_episode(&ep)) { const char *v = ep.videoId; const char *c2 = strrchr(v, ':'), *c1 = c2; if (c2) for (c1 = c2 - 1; c1 > v && *c1 != ':'; c1--) ;
+    int s = -1, e = 0; if (c2 && c1 > v && *c1 == ':' && sscanf(c1 + 1, "%d:%d", &s, &e) == 2 && s >= 0 && e > 0) { size_t l = strlen(b); snprintf(b + l, cap - l, ":%d:%d", s, e); return b; } b[0] = 0; return b; }
+  if (is_series()) b[0] = 0; return b; }
+static int cur_rating(void) { char im[48]; return detail_rate_key(im, sizeof im)[0] ? tw_rating(im) : 0; }
 static void rate_ok(void);
 static void mk_set(int j) { char im[32]; if (j < 0 || j >= nseg()) return;
  if (j == 0) { fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = 0; eye_toggle(); return; } /* (Watched: the title's, or the episode's in its reviews) */
@@ -221,7 +226,7 @@ static void make_btns(void) {
   if (trailer_available(D.meta, ID())) kinds[n++] = B_TRAILER;
   if (D.collKey[0] && D.collN >= 2) kinds[n++] = B_COLL; /* (in a collection: before Similar) */
   kinds[n++] = B_SIMILAR; kinds[n++] = B_LIB; if (imdb_of(im, sizeof im)[0] && is_series()) kinds[n++] = B_REVIEWS; /* (a film: Down reaches its reviews; a series' Down is its episodes) */
-  kinds[n++] = B_EYE; if (SB_TASTE_MARKS && imdb_of(im, sizeof im)[0]) kinds[n++] = B_MARK; if (imdb_of(im, sizeof im)[0] && tw_rating_on()) kinds[n++] = B_RATE; /* (this fork: Watched a button of its own, the mark pill only the marks and the rating) */ /* (Watched is the mark pill's first part; alone only where there are no marks) */
+  kinds[n++] = B_EYE; if (SB_TASTE_MARKS && imdb_of(im, sizeof im)[0]) kinds[n++] = B_MARK; if (imdb_of(im, sizeof im)[0] && tw_rating_on() && (!is_series() || revpanel_page_episode(NULL))) kinds[n++] = B_RATE; /* (a series: only with an episode open, the one it rates) */ /* (this fork: Watched a button of its own, the mark pill only the marks and the rating) */ /* (Watched is the mark pill's first part; alone only where there are no marks) */
   int same = n == D.nbtn; for (int i = 0; same && i < n; i++) same = D.btn[i].kind == kinds[i];
   if (!same) { /* the buttons change (a trailer or the reviews became known): laid out again in place */
     for (int i = 0; i < n; i++) { Btn *b = &D.btn[i]; int keep = i < D.nbtn ? 1 : 0; float x = keep ? b->x.v : (i ? D.btn[i - 1].x.v + BD + BG : 0); memset(b, 0, sizeof *b); b->kind = kinds[i]; qt_set(&b->x, x); }
@@ -241,7 +246,7 @@ static void show_reviews(void) { if (revpanel_page_k() > 0) { revpanel_page_clos
 static int eye_ep(const char **lbl, const char **icon, float *w) {
   Item ep; if (!revpanel_page_episode(&ep)) return 0; int on = lib_is_marked_watched(&ep);
   *lbl = T(on ? "Mark episode as unwatched" : "Mark episode as watched"); *icon = on ? "eyeOff" : "eye"; *w = text_width(*lbl, 26, 600, 0); return 1; }
-static void rate_ok(void) { char im[32]; if (!imdb_of(im, sizeof im)[0]) return; sound_play(SND_TOGGLE);
+static void rate_ok(void) { char im[48]; if (!detail_rate_key(im, sizeof im)[0]) { rEdit = 0; if (is_series()) toast(T("Open an episode to rate it"), 2600, NULL); return; } sound_play(SND_TOGGLE);
     if (!rEdit) { int r = tw_rating(im); rEdit = 1; rVal = r ? r : 7; return; } /* (opened: on the rating there, else 7) */
     rEdit = 0; if (rVal != tw_rating(im)) { tw_set_rating(im, D.p.it.type, rVal); char t[64]; if (rVal) snprintf(t, sizeof t, "%s: %d/10", T("Rating"), rVal); else snprintf(t, sizeof t, "%s", T("Rating removed")); toast(t, 1600, NULL); } D.ver++; }
 static void eye_toggle(void) { Item ep; if (revpanel_page_episode(&ep)) { sound_play(SND_TOGGLE); lib_toggle_watched(&ep, js_arr(D.meta, "videos")); app_refresh_boards(); detail_refresh_watched(); } else toggle_watched_all(); } /* (in an episode's reviews: that episode) */
@@ -331,8 +336,12 @@ static struct {
   char sLbl[MAXSEASON][48]; float sW[MAXSEASON][2];                       /* the seasons, at 600 and 700 */
   EpRec *ep; unsigned char *epOk; int nep; const cJSON **eps;             /* the season's episodes, made as they show */
 } DC;
+const char *detail_rate_key(char *b, size_t cap);
 static void dc_check(void) {
   unsigned f = app_frame(); if (f != DC.frame || !DC.ok) { DC.frame = f; DC.mnNow = (long)(time(NULL) / 60); }
+  { static int epO = -1; int eo = revpanel_page_episode(NULL); if (eo != epO) { epO = eo; if (D.meta) make_btns(); } } /* (this fork) an episode opened or closed: the Rating button comes or goes */
+  { static char rk[48]; static int rv = -1; char k[48]; detail_rate_key(k, sizeof k); int v = k[0] ? tw_rating(k) : 0; /* (this fork) the rating's words follow the episode open: another episode, or its rating changed, says its own */
+    if (DC.ok && (v != rv || strcmp(k, rk))) { snprintf(rk, sizeof rk, "%s", k); rv = v; btn_label_now(B_RATE, DC.btnLbl[B_RATE], sizeof DC.btnLbl[B_RATE], &DC.btnIcon[B_RATE]); DC.btnW[B_RATE] = text_width(DC.btnLbl[B_RATE], 26, 600, 0); } }
   if (DC.ok && DC.ver == D.ver && DC.lv == lib_version() && DC.lg == i18n_gen() && DC.mn == DC.mnNow && DC.tv == taste_version()) return;
   DC.tv = taste_version(); DC.ok = 1; DC.ver = D.ver; DC.lv = lib_version(); DC.lg = i18n_gen(); DC.mn = DC.mnNow;
   for (int k = 0; k < B_KINDS; k++) { btn_label_now(k, DC.btnLbl[k], sizeof DC.btnLbl[k], &DC.btnIcon[k]); DC.btnW[k] = text_width(DC.btnLbl[k], 26, 600, 0); } DC.mark = taste_mark(ID());

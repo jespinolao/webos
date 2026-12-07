@@ -54,9 +54,10 @@ int main(void) {
   int n0 = nr; mdblist_mark("tmdb:123", NULL, 0, 1); CHECK(nr == n0 + 1 && strstr(R[nr - 1].body, "\"tmdb\":123"), "a TMDB id: %s", R[nr - 1].body);
   n0 = nr; mdblist_mark("kitsu:1", NULL, 0, 1); mdblist_mark("tt0000002", se, 0, 1); CHECK(nr == n0, "an id MDBList can't tell, or no episodes: nothing sent");
   /* ratings (this fork): a mark as a rating, taken away when the mark goes */
-  n0 = nr; mdblist_rate("tt0000002", 1, 10); CHECK(nr == n0 + 1 && strstr(R[nr - 1].url, "/sync/ratings?apikey=" KEY) && !strcmp(R[nr - 1].body, "{\"shows\":[{\"ids\":{\"imdb\":\"tt0000002\"},\"rating\":10}]}"), "a show rated: %s", R[nr - 1].body);
-  mdblist_rate("tt0000001", 0, 0); CHECK(nr == n0 + 2 && strstr(R[nr - 1].url, "/sync/ratings/remove?apikey=") && !strcmp(R[nr - 1].body, "{\"movies\":[{\"ids\":{\"imdb\":\"tt0000001\"}}]}"), "a rating taken away: %s", R[nr - 1].body);
-  n0 = nr; mdblist_rate("kitsu:1", 0, 7); CHECK(nr == n0, "not an IMDb id: nothing sent");
+  n0 = nr; mdblist_rate("tt0000002", 1, -1, 0, 10); CHECK(nr == n0 + 1 && strstr(R[nr - 1].url, "/sync/ratings?apikey=" KEY) && !strcmp(R[nr - 1].body, "{\"shows\":[{\"ids\":{\"imdb\":\"tt0000002\"},\"rating\":10}]}"), "a show rated: %s", R[nr - 1].body);
+  mdblist_rate("tt0000003", 1, 1, 5, 8); CHECK(!strcmp(R[nr - 1].body, "{\"shows\":[{\"ids\":{\"imdb\":\"tt0000003\"},\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":5,\"rating\":8}]}]}]}"), "an episode rated: %s", R[nr - 1].body); n0 = nr - 1;
+  mdblist_rate("tt0000001", 0, -1, 0, 0); CHECK(nr == n0 + 2 && strstr(R[nr - 1].url, "/sync/ratings/remove?apikey=") && !strcmp(R[nr - 1].body, "{\"movies\":[{\"ids\":{\"imdb\":\"tt0000001\"}}]}"), "a rating taken away: %s", R[nr - 1].body);
+  n0 = nr; mdblist_rate("kitsu:1", 0, -1, 0, 7); CHECK(nr == n0, "not an IMDb id: nothing sent");
   /* another person: their own key (none here); back: the first one's again */
   snprintf(person, sizeof person, "p1"); CHECK(!mdblist_on(), "another person: no key of theirs");
   put("mdblist-p1.key", KEY "\n"); snprintf(person, sizeof person, "p2"); mdblist_on(); snprintf(person, sizeof person, "p1"); CHECK(mdblist_on(), "a person's own file: read when they are in use");

@@ -20,7 +20,7 @@ int scrobble_state(void) { return state; }
 int mdbw_on(void) { return 0; } unsigned mdbw_ver(void) { return 0; } long long mdbw_movie(const char *id) { return 0; } int mdbw_show(const char *id) { return 0; } long long mdbw_ep(const char *id, int s, int e) { return -1; }
 int mdbw_plays(const struct TwPlay **o) { *o = NULL; return 0; } void mdbw_play_drop(long long pid) {} void mdbw_check_soon(void) {}
 static int mdbR; static long long mdbAt; static char mdbSent[64]; /* MDBList's ratings as read (when), and the last one sent */
-int mdbw_rating(const char *id, long long *at) { *at = mdbAt; return mdbAt ? mdbR : 0; } void mdblist_rate(const char *id, int series, int r) { snprintf(mdbSent, sizeof mdbSent, "%s %d %d", id, series, r); }
+int mdbw_rating(const char *id, long long *at) { *at = mdbAt; return mdbAt ? mdbR : 0; } void mdblist_rate(const char *id, int series, int s, int e, int r) { if (e > 0) snprintf(mdbSent, sizeof mdbSent, "%s %d %d:%d %d", id, series, s, e, r); else snprintf(mdbSent, sizeof mdbSent, "%s %d %d", id, series, r); }
 int scrobble_on(void) { return state == TRAKT_LINKED && tracking; }
 double app_now(void) { return clk; }
 int player_open(void) { return playing; }
@@ -129,6 +129,9 @@ int main(void) {
     mdbAt = 1; mdbR = 6; CHECK(tw_rating("tt0000005") == 8, "set here, MDBList read before it: this one");
     mdbAt = (long long)time(NULL) + 5; CHECK(tw_rating("tt0000005") == 6, "MDBList read after it: MDBList's");
     mdbAt = 0; tw_set_rating("tt0000005", "series", 0); CHECK(tw_rating("tt0000005") == 0 && !strcmp(lastPost()->path, "/sync/ratings/remove") && !strcmp(mdbSent, "tt0000005 1 0"), "taken away");
+    n0 = nr; tw_set_rating("tt0000005:2:3", "series", 9); q = lastPost();
+    CHECK(!strcmp(mdbSent, "tt0000005 1 2:3 9") && nr == n0 + 1 && q && strstr(q->body, "\"shows\":[{\"ids\":{\"imdb\":\"tt0000005\"},\"seasons\":[{\"number\":2,\"episodes\":[{\"number\":3,\"rating\":9}]}]}]"), "an episode rated, not its show: %s / %s", mdbSent, q ? q->body : "");
+    mdbAt = 0; CHECK(tw_rating("tt0000005:2:3") == 9 && tw_rating("tt0000005") == 0, "the episode's rating is its own");
     n0 = nr; tw_set_rating("kitsu:1", "series", 5); tw_set_rating("tt0000005", "movie", 11); CHECK(nr == n0, "not an IMDb id, or out of 0-10: nothing"); }
   snprintf(cmd, sizeof cmd, "rm -rf %s", dataDir); if (system(cmd)) {} cJSON_Delete(root);
   printf(fails ? "%d failed\n" : "all ok\n", fails); return fails ? 1 : 0;

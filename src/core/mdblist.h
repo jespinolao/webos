@@ -34,7 +34,7 @@ void      mdbw_check_soon(void);                            /* back in front: as
 /* Home's rows (this fork): the account's MDBList Watchlist, films and series, asked as an addon's catalog
    ("mdblist:w/<type>", answered with {"metas": [...]}); none without a key */
 /* a rating 1-10 for a film or a show (IMDb id), 0: taken away */
-void mdblist_rate(const char *id, int series, int rating);
+void mdblist_rate(const char *id, int series, int season, int episode, int rating); /* (an episode: season and episode > 0, id the show's) */
 int  mdbrows_defs(CatalogDef *out, int max);
 int  mdbrows_is(const char *url);
 void mdbrows_fetch(const char *url, void (*cb)(int status, const unsigned char *body, size_t len, void *ud), void *ud);
