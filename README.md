@@ -24,7 +24,7 @@
 > | No About page, no support card and no update check: they belong to the official app (its donations, Discord, and updates that would replace this fork) | this fork only |
 > | MDBList read back: its watched history marks cards and episodes, and its paused positions join Continue Watching (with Trakt's, or alone without Trakt) | this fork only |
 > | Home: two MDBList Watchlist rows (films, series) when a key is in | this fork only |
-> | Title page: Watched, the marks (Love / Like / Not for me) and a Rating button apart. Rating opens ten stars (the real 1-10 scale of MDBList and Trakt): Left / Right to pick, OK sends; your MDBList ratings shown | this fork only |
+> | Title page: Watched, the marks (Love / Like / Not for me) and a Rating button apart. Rating opens ten stars (the real 1-10 scale of MDBList and Trakt): Left / Right to pick, OK sends; your MDBList ratings shown. A series is rated by its episodes (the button shows with an episode open). The marks open with OK, so they are one button on the way | this fork only |
 > | Dolby Vision 8 films: a Dolby Vision try in HLS that ran ahead of real time and still showed nothing now counts as "this TV can't" (before, a heavy remux was always judged "source too slow", so every such film waited 25 s more before playing) | this fork only |
 > | Embedded subtitles: a name all tracks share (a release group's tag, "BTM") gives way to the language; two alike are numbered. A track with under a quarter of the lines of another in its language (by the file's index) is taken as forced, so the full one is chosen | this fork only |
 > | A seek the TV never answers (no seekDone and no sign of moving on for 20 s, not paused): the film is loaded again there instead of a spinner for good | this fork only |
