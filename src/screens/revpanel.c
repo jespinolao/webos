@@ -42,7 +42,7 @@
 #define SYN_LH 34.0f
 #define CM_LH 31.0f         /* a comment's lines */
 #define CM_LINES 3          /* shown; OK opens it whole */
-#define CM_FULL 14
+#define CM_FULL 400 /* (this fork: opened, the whole of it; Up / Down read on through one taller than the list) */
 #define MAXOPT 6
 #define MAXSW 41           /* the switch: the series, then each season */
 #define PG_TOP 168.0f      /* in the page: the reviews' top, under the title page's buttons held at the top */
@@ -55,7 +55,7 @@ typedef struct { int kind; QT x; Tween la; int f; double fAt; } Opt;
 static struct {
   int open, closing, page; Item it, it_ep; /* it_ep: as given (an episode keeps its video id) */ /* page: risen from the foot of the title page (Down), not grown out of a button */ int season, episode, stackSeason, sel; /* sel: 0 the show, 1 the season (the switch) */
   int fromBtn; /* grown out of a menu's option: it starts as that option's highlight and folds back into it */ const Reviews *rv; float from[5]; Timer1 in, out; SGlass glass;
-  int zone; /* 0 options, 1 comments, 2 the switch */ int optIdx, nopt, cIdx, expanded; Opt opt[MAXOPT]; FPill pill, cpill; Nudge nudge; QT listY; double openAt;
+  int zone; /* 0 options, 1 comments, 2 the switch */ int optIdx, nopt, cIdx, expanded; float rdOff, vhLast; Opt opt[MAXOPT]; FPill pill, cpill; Nudge nudge; QT listY; double openAt;
   /* laid out once per change (the answers, the language, the library, what is opened): never per frame */
   unsigned lay, rvVer, lg, lv; int layExp, laySel;
   char tag[64], chip[MAXSW][40],  title[300], info[200], syn[1100], still[512], logo[512], spost[160], fb[512]; int unrel; int logoOn, layLogo; int synN, synMax, nShown; const RevTile *tiles[6];
@@ -160,10 +160,13 @@ static int key(int k) {
     return 1; }
   if (!R.rv->nc) { if (k == K_UP) { R.zone = 0; sound_focus(); } else if (k == K_OK && key_card()) qrcard_show_trakt(NULL, NULL); else nudge_start(&R.nudge, k); return 1; }
   int c0 = R.cIdx;
+  if (R.expanded == R.cIdx && R.cIdx < R.nvis && R.vhLast > 0) { float over = R.ch[R.cIdx] - R.vhLast, st = 4 * CM_LH; /* (this fork) the one open is taller than the list: Up / Down read through it first */
+    if (k == K_DOWN && over > 0 && R.rdOff < over - 1) { R.rdOff = fminf(over, R.rdOff + st); sound_focus(); return 1; }
+    if (k == K_UP && R.rdOff > 0) { R.rdOff = fmaxf(0, R.rdOff - st); sound_focus(); return 1; } }
   if (k == K_DOWN) R.cIdx = R.cIdx + 1 < R.nvis ? R.cIdx + 1 : R.cIdx;
   else if (k == K_UP) { if (R.cIdx > 0) R.cIdx--; else { R.zone = 3; sound_focus(); return 1; } }
-  else if (k == K_OK) { R.expanded = R.expanded == R.cIdx ? -1 : R.cIdx; sound_play(SND_TOGGLE); return 1; }
-  if (R.cIdx == c0) nudge_start(&R.nudge, k); else sound_focus();
+  else if (k == K_OK) { R.expanded = R.expanded == R.cIdx ? -1 : R.cIdx; R.rdOff = 0; sound_play(SND_TOGGLE); return 1; }
+  if (R.cIdx == c0) nudge_start(&R.nudge, k); else { sound_focus(); R.rdOff = 0; if (R.expanded == c0 && R.cIdx < c0) R.rdOff = 1e9f; } /* (back up onto the open one: at its end) */
   return 1;
 }
 /* ---- the layout: strings and heights, made again when something they show changed ---- */
@@ -449,7 +452,9 @@ static void draw_right(float x, float top, float bottom, int rtl) {
       if (f) gfx_offset_pop(); }
     return; }
   /* scrolled so the focused one shows whole */
-  if (R.zone == 1 && R.cIdx < R.nvis) { int i = R.cIdx; float want = R.listY.to; if (R.cy[i] + R.ch[i] - want > vh) want = R.cy[i] + R.ch[i] - vh; if (R.cy[i] - want < 0) want = R.cy[i]; if (want > R.listH - vh) want = fmaxf(0, R.listH - vh); qt_to(&R.listY, want, 0.3f); }
+  R.vhLast = vh; if (R.expanded == R.cIdx && R.cIdx < R.nvis) { float over = R.ch[R.cIdx] - vh; R.rdOff = over > 0 ? fminf(R.rdOff, over) : 0; }
+  if (R.zone == 1 && R.cIdx < R.nvis && R.expanded == R.cIdx && R.ch[R.cIdx] > vh) { float want = R.cy[R.cIdx] + R.rdOff; if (want > R.listH - vh) want = fmaxf(0, R.listH - vh); qt_to(&R.listY, want, 0.3f); } /* (this fork) the open one, taller than the list: scrolled through by Up / Down */
+  else if (R.zone == 1 && R.cIdx < R.nvis) { int i = R.cIdx; float want = R.listY.to; if (R.cy[i] + R.ch[i] - want > vh) want = R.cy[i] + R.ch[i] - vh; if (R.cy[i] - want < 0) want = R.cy[i]; if (want > R.listH - vh) want = fmaxf(0, R.listH - vh); qt_to(&R.listY, want, 0.3f); }
   float tk = R.tabAt > 0 ? (float)((app_now() - R.tabAt) / 0.32) : 1; tk = tk > 1 ? 1 : tk; tk = quint(tk); /* (a new tab: its list slides in from its side) */
   float ca = ap_sig(AP_COMM, R.nvis > 0, (unsigned)R.sel * 31u + (unsigned)R.nvis); gfx_clip_push(x - 8, y - 8, RW + 16, vh + 16); gfx_opacity_push((0.2f + 0.8f * tk) * ca); gfx_offset_push(0, 14 * (1 - ca)); gfx_offset_push(48 * (1 - tk) * R.tabDir * (rtl ? -1 : 1), y - R.listY.v);
   float cnx = R.zone == 1 ? nudge_x(&R.nudge) : 0, cny = R.zone == 1 ? nudge_y(&R.nudge) : 0;
