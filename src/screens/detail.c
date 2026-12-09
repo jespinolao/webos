@@ -331,7 +331,7 @@ typedef struct { int unrel, w, res, epNum; float tagW; const char *ov; char rel[
 static struct {
   int ok; unsigned ver, lv, lg, frame, tv; long mn, mnNow;
   char btnLbl[B_KINDS][64]; const char *btnIcon[B_KINDS]; float btnW[B_KINDS]; int wNow; int mark;   /* the buttons by kind */
-  char cover[512], fb[512]; const char *name, *desc; int nameN; float descH, namesH;
+  char cover[512], fb[512]; const char *name, *desc; int nameN, descN; float descH, namesH; double descT0; /* (this fork) descN: the synopsis' whole lines; descT0: when its slow scroll began */
   MetaParts mp[2];                                                        /* the meta line: without / with the translated name */
   char sLbl[MAXSEASON][48]; float sW[MAXSEASON][2];                       /* the seasons, at 600 and 700 */
   EpRec *ep; unsigned char *epOk; int nep; const cJSON **eps;             /* the season's episodes, made as they show */
@@ -360,7 +360,8 @@ static void dc_check(void) {
     meta_prep(&DC.mp[0], ml, gen, NULL, 27); meta_prep(&DC.mp[1], ml, gen, *ln && !*ll ? ln : NULL, 27); }
   for (int i = 0; i < D.nseasons; i++) { char *lbl = DC.sLbl[i]; if (D.seasons[i].n == 0) snprintf(lbl, sizeof DC.sLbl[i], "%s", T("Specials")); else { char n[8]; snprintf(n, sizeof n, "%d", D.seasons[i].n); snprintf(lbl, sizeof DC.sLbl[i], "%s", T1("Season {n}", "n", n)); }
     DC.sW[i][0] = text_width(lbl, 27, 600, 0); DC.sW[i][1] = text_width(lbl, 27, 700, 0); }
-  DC.desc = desc_text(); DC.descH = desc_h_now(); DC.namesH = names_h_now();
+  { const char *od = DC.desc; DC.desc = desc_text(); DC.descH = desc_h_now(); DC.namesH = names_h_now();
+    int on = DC.descN; DC.descN = *DC.desc ? text_wrap_count(DC.desc, (SB_W - 96) * 0.68f, 60, 28, 400, 0) : 0; if (od != DC.desc || on != DC.descN) DC.descT0 = app_now(); }
   if (DC.eps != D.eps || DC.nep != D.neps) { free(DC.ep); free(DC.epOk); DC.ep = NULL; DC.epOk = NULL; DC.eps = D.eps; DC.nep = D.neps;
     if (D.neps > 0) { DC.ep = malloc((size_t)D.neps * sizeof *DC.ep); DC.epOk = calloc((size_t)D.neps, 1); if (!DC.ep || !DC.epOk) { free(DC.ep); free(DC.epOk); DC.ep = NULL; DC.epOk = NULL; DC.nep = 0; } } }
   else if (DC.epOk) memset(DC.epOk, 0, (size_t)DC.nep);
@@ -838,7 +839,14 @@ static void draw(void) {
   float moreTop = y;
   if (D.moreA.v > 0.001f && !D.moreWait) { float mk = OUTK > 0 ? (1 - OUTK) * (1 - OUTK) : D.moreIn.on ? 1 - powf(1 - timer_x(&D.moreIn), 3) : 1;
     gfx_opacity_push(D.moreA.v * mk); gfx_offset_push(0, D.moreY.v + 10 * (1 - mk)); float yy = y + 20;
-    const char *desc = DC.desc; float dh = DC.descH; if (*desc) { text_draw_wrapped(desc, lx, yy + 22 + (DESC_LH - text_line_height(28)) / 2, W * 0.68f, 3, 28, 400, WHITE_A(219), 0, al, DESC_LH); yy += 22 + dh; }
+    const char *desc = DC.desc; float dh = DC.descH; if (*desc && DC.descN > 3) { /* (this fork) longer than its three lines: it rises slowly through them, rests at the end, and starts over */
+      float over = (DC.descN - 3) * DESC_LH, sp = 14, hold0 = 6, hold1 = 5, tr = over / sp, cyc = hold0 + tr + hold1;
+      float ph = (float)fmod(app_now() - DC.descT0, cyc), off = ph < hold0 ? 0 : ph < hold0 + tr ? (ph - hold0) * sp : over;
+      float fa = ph < 0.5f ? ph / 0.5f : cyc - ph < 0.5f ? (cyc - ph) / 0.5f : 1; if (app_now() - DC.descT0 < cyc) fa = cyc - ph < 0.5f ? fa : 1; /* (the first time in: no fade) */
+      gfx_clip_push(lx - 8, yy + 22, W * 0.68f + 16, 3 * DESC_LH); gfx_opacity_push(fa);
+      text_draw_wrapped(desc, lx, yy + 22 + (DESC_LH - text_line_height(28)) / 2 - off, W * 0.68f, DC.descN, 28, 400, WHITE_A(219), 0, al, DESC_LH);
+      gfx_opacity_pop(); gfx_clip_pop(); yy += 22 + dh; }
+    else if (*desc) { text_draw_wrapped(desc, lx, yy + 22 + (DESC_LH - text_line_height(28)) / 2, W * 0.68f, 3, 28, 400, WHITE_A(219), 0, al, DESC_LH); yy += 22 + dh; }
     if (D.nppl) { float py = yy + 28; /* (a little room under the synopsis) */ D.pplY = py + D.moreY.v; float rk = D.pRingPop.on ? ring_pop_k(timer_x(&D.pRingPop)) : 1;
       float pk = 1; /* (the faces come in one by one now, below) */
       if (!D.facesShown) { D.facesShown = 1; timer_start(&D.faceIn, 0.5f); }
