@@ -195,8 +195,9 @@ static void on_innertube(int st, const unsigned char *body, size_t len, void *ud
       cJSON *s = cJSON_CreateObject(); cJSON_AddStringToObject(s, "name", snm); cJSON_AddStringToObject(s, "lang", lang); cJSON_AddStringToObject(s, "url", bu); cJSON_AddStringToObject(s, "kind", "timedtext");
       cJSON_AddItemToArray(subs, s);
     }
-    if (*lo || *hi || cJSON_GetArraySize(subs)) {
-      out = cJSON_CreateObject(); cJSON_AddStringToObject(out, "lo", lo); cJSON_AddStringToObject(out, "hi", hi);
+    const char *live = js_str(js_obj(j, "streamingData"), "hlsManifestUrl", ""); /* (this fork) a live stream has no MP4, only its HLS list: Live TV plays that */
+    if (*lo || *hi || *live || cJSON_GetArraySize(subs)) {
+      out = cJSON_CreateObject(); cJSON_AddStringToObject(out, "lo", lo); cJSON_AddStringToObject(out, "hi", hi); cJSON_AddStringToObject(out, "live", live);
       cJSON_AddNumberToObject(out, "len", js_numstr(js_obj(j, "videoDetails"), "lengthSeconds", 0)); /* to match it against IMDb's cuts */
       cJSON_AddItemToObject(out, "subs", subs);
     } else cJSON_Delete(subs);
@@ -251,6 +252,7 @@ typedef struct { Job *j; char vid[20]; YtUrlCb cb; } YtRes;
 static int bg_slow(void) { double m = best_net_mbps(); return m > 0 && m < 8; }
 static const char *yt_pick(const cJSON *c, int lq) {
   const char *lo = js_str(c, "lo", ""), *hi = js_str(c, "hi", "");
+  if (!*lo && !*hi) return js_str(c, "live", ""); /* (this fork) a live stream: its HLS list */
   return lq && bg_slow() ? (*lo ? lo : hi) : (*hi ? hi : lo);
 }
 static void yt_res_done(YtRes *r, cJSON *res) {
@@ -263,6 +265,7 @@ static void on_res_inner(cJSON *res, void *ud) { YtRes *r = ud; if (res) yt_res_
 static void yt_resolve(Job *j, const char *vid, YtUrlCb cb) {
   if (!valid_yt(vid)) { cb(j, "", "bad id"); return; }
   const cJSON *c = memo_get(ytCache, vid, 2 * 3600);
+  if (c && *js_str(c, "live", "") && !*js_str(c, "hi", "") && !*js_str(c, "lo", "") && !memo_get(ytCache, vid, 20 * 60)) c = NULL; /* (this fork) a live one's list: asked again after 20 min */
   if (c) { const char *u = yt_pick(c, j->lq); cb(j, u, *u ? "" : "no format"); return; }
   if (memo_get(ytFail, vid, 180)) { cb(j, "", "unavailable"); return; } /* mirror outages recover: asked again after 3 min */
   YtRes *r = calloc(1, sizeof *r); r->j = j; j->refs++; cpy(r->vid, sizeof r->vid, vid); r->cb = cb;
