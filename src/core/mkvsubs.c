@@ -953,6 +953,7 @@ typedef struct {
   unsigned char *pre; long pn, pcap; int preOver; /* the bytes that came before the file's tracks were known: held (16 MB at most), parsed once they are */
 } Tap;
 void mkv_tap_expect(MkvSession *s) { if (!s) return; lock(s); s->tapWanted = 1; unlock(s); } /* (the player: the film goes through the relay) */
+void mkv_tap_none(MkvSession *s) { if (!s) return; lock(s); s->tapWanted = s->tapSeen = 0; s->tapLo = s->tapHi = 0; unlock(s); } /* (upstream #197's mkv_tap_off) */
 void mkv_tap_ref(void *ud, int d) { if (d > 0) mkv_retain(ud); else mkv_release(ud); }
 static void tap_replay(MkvSession *s) { lock(s); unsigned char *b = s->rawPend; long n = s->rawN; long long at = s->rawAt; s->rawPend = NULL; s->rawN = 0; unlock(s); if (!b) return;
   Tap t; memset(&t, 0, sizeof t); t.s = s; t.pos = at; t.mode = at == 0 ? 1 : 0; t.clRaw = -1; mkv_tap_feed(&t, b, n); free(t.eb); free(t.sb); free(b);

@@ -1014,7 +1014,7 @@ static void ptr_frame(void) { if (player_open()) { if (PTR.on) ptr_hush(); PTR.d
 void app_pointer_move(float x, float y) { if (x == PTR.x && y == PTR.y) return; PTR.x = x; PTR.y = y; if (player_open()) { ptr_hush(); return; } if (ptr_tremor(NOW)) { PTR.activeAt = NOW; return; } /* (a hand still moving keeps the TV's pointer up) */ ptr_show(); idle_touch_by("pointer moved"); PTR.dirty = 1; }
 void app_pointer_button(int down, float x, float y) {
   double now = NOW; PTR.x = x; PTR.y = y;
-  if (saver_on()) return; /* the screensaver covers the page: nothing under it is pressed */
+  if (saver_on()) { if (down) { saver_stop_for("pointer"); idle_touch(); PTR.eatUp = 1; PTR.clickAt = now; } return; } /* a click wakes the page without pressing what is under it (upstream #200; clickAt: the same press may come as an OK key too) */
   if (down) { ptr_show(); idle_touch();
     if (PTR.okKeyAt && now - PTR.okKeyAt < PTR_DEDUPE) { PTR.eatUp = 1; return; } /* the OK key of this same press came first */
     PTR.clickAt = now;

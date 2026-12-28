@@ -88,6 +88,7 @@ void gfx_set_screen_fbo(GLuint fbo);                  /* frames go to this frame
 /* state */
 void gfx_clip_push(float x, float y, float w, float h);  /* intersects with the current clip */
 void gfx_clip_pop(void);
+int  gfx_clip_rect(float *x, float *y, float *w, float *h); /* 1 when a clip is active, writing its screen-space rect */
 /* mirrored drawing (a left-to-right picture shown right to left): where everything lands is flipped about the
    vertical line at cx; pictures and words keep their own way round. Not nested */
 void gfx_mirror_push(float cx);

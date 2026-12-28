@@ -298,7 +298,7 @@ static bool on_event(LSHandle *h, LSMessage *m, void *ctx) {
     else if (code != 0) { size_t l = S.error ? strlen(S.err) : 0; if (l < sizeof S.err - 8) snprintf(S.err + l, sizeof S.err - l, "%s%.0f %s", l ? "; " : "", code, txt); S.error = 1; S.playing = 0; S.st = VID_ERROR; } /* every code of the failure ("202 Media Not Found; 100 Playing error; 203 ..."): the player reads the reason from them */
   }
   { double v = num_of(p, "\"currentTime\":"); int wait = seekWait && SDL_GetTicks() - seekWaitAt < 8000; /* (a seek on its way: the old place may still be reported) */
-    if (v >= 0 && seekTarget < 0 && !wait) { v /= 1000.0;
+    if (v >= 0 && seekTarget < 0 && !wait && !(resume.on && resume.at > 1)) { v /= 1000.0; /* (this fork: loaded again and not yet back at its moment: the TV's 0:00 is not where the film is) */
       if (hold && S.st != VID_BUFFERING && lastCT >= 0 && v - lastCT > 0.05 && v - lastCT < 2) hold = 0; /* the picture runs again (moving on as playback does, not a jump) */
       if (timed.on) v += timed.off;
       lastCT = v; S.pos = v; posAt = SDL_GetTicks() / 1000.0; } }
@@ -410,7 +410,7 @@ static int hls_address(const char *u) {
 }
 static void start_load(void) {
   if (!ready && !video_init(NULL)) { pthread_mutex_lock(&mu); S.st = VID_ERROR; S.error = 1; snprintf(S.err, sizeof S.err, "no media service"); pthread_mutex_unlock(&mu); return; }
-  stop_session(); txtPending = -2; pthread_mutex_lock(&mu); S.st = VID_LOADING; S.curTxt = -1; if (timed.on) { S.pos = timed.off; S.dur = timed.dur; } pthread_mutex_unlock(&mu); unsigned mine = session;
+  stop_session(); txtPending = -2; pthread_mutex_lock(&mu); S.st = VID_LOADING; S.curTxt = -1; if (timed.on) { S.pos = timed.off; S.dur = timed.dur; } else if (resume.on && resume.at > 1) S.pos = resume.at; pthread_mutex_unlock(&mu); unsigned mine = session; /* (this fork: loaded again in the film, the time stays where it was meanwhile; 0:00 was shown, and could be kept as its place) */
   pthread_mutex_lock(&planeMu); cropSX = -1; noCrop = 0; pthread_mutex_unlock(&planeMu);
   char payload[8192 + 512]; const char *win = expWin[0] ? expWin : "window_id_dummy";
   static int forceType = -1; if (forceType < 0) forceType = getenv("SB_HLS_TYPE") != NULL; /* development: the HLS name on webOS 3/4 too (an HLS film failed there at once with 601) */
@@ -433,6 +433,9 @@ void video_live_rejoin(void) { resume.pause = 0;
   if (!url[0]) return; pthread_mutex_lock(&mu); int aud = S.curAud, txt = S.curTxt; S.pausedByUs = 0; pthread_mutex_unlock(&mu);
   fprintf(stderr, "[video] a live broadcast played again after a pause: joined where it is now\n"); resume.on = 1; resume.at = 0; resume.aud = aud; resume.txt = txt; start_load(); }
 void video_load(const char *u) { liveSrc = 0; resume.on = 0; resume.pause = 0; timed.on = 0; snprintf(url, sizeof url, "%s", u ? u : ""); start_load(); }
+void video_again(const char *u, double at, int paused) { pthread_mutex_lock(&mu); int aud = resume.on ? resume.aud : S.curAud, txt = resume.on ? resume.txt : S.curTxt; pthread_mutex_unlock(&mu); /* (a loading that failed before its end never put the tracks back: the ones it was to put, not its own defaults) */ if (u && *u) snprintf(url, sizeof url, "%s", u); if (!url[0]) return;
+  liveSrc = 0; timed.on = 0; resume.on = 1; resume.at = at; resume.aud = aud; resume.txt = txt; resume.pause = paused; start_load(); } /* (video_pump puts the tracks and the moment back once it has loaded, as for a pipeline that died) */
+int video_paused_by_us(void) { pthread_mutex_lock(&mu); int p = S.pausedByUs || resume.pause; pthread_mutex_unlock(&mu); return p; }
 void video_load_timed(const char *base, double durSec) { resume.pause = 0;
   resume.on = 0; timed.on = 1; timed.off = 0; timed.dur = durSec; snprintf(timed.base, sizeof timed.base, "%s", base); snprintf(url, sizeof url, "%s?t=0", base); start_load();
 }

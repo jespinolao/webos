@@ -69,6 +69,7 @@ typedef struct { unsigned char *d; long len; double s, e; unsigned ser; } MkvPic
 int  mkv_pic_at(MkvSession *s, int n, double t, MkvPic *out, int max, double *next, unsigned *ser); /* a picture track (PGS, VobSub, DVB): the packets up to the one showing at t, oldest first (copies, the caller frees d); *next the following one's start (-1 not read); *ser the showing one (0 none) */
 /* the TV's own bytes as they pass the app's relay (hproxy_tap_url's HpTapOps, ud the session): subtitle blocks kept as they go by */
 void mkv_tap_expect(MkvSession *s); /* the film plays through the relay: the reader waits a moment for its bytes before reading itself */
+void mkv_tap_none(MkvSession *s);   /* the relay was left: it reads for itself again */
 void *mkv_tap_open(void *ud, long long at); void mkv_tap_feed(void *st, const unsigned char *p, long n); void mkv_tap_close(void *st); void mkv_tap_ref(void *ud, int d);
 void mkv_keep_raw(int on); /* 1: a SubStation track keeps its events as they are from the first (Styled chosen); 0: plain text only, as Plain always was */
 #endif

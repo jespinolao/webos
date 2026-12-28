@@ -16,6 +16,7 @@ typedef struct { void *(*open)(void *ud, long long at); void (*feed)(void *st, c
 int  hproxy_tap_url(const char *url, const HpTapOps *ops, void *ud, char *out, size_t cap); /* 0: no proxy (out = url) */
 void hproxy_tap_set(const char *localUrl, const HpTapOps *ops, void *ud); /* the tap given (or replaced) later: the address made before its ud existed */
 void hproxy_tap_off(const char *localUrl);                    /* the tap let go (its ud released); the address still relays */
+int  hproxy_trouble(const char *localUrl); /* (this fork) the film's server: 0 well, 1 it cut or went quiet and is being asked again, 2 it does not come back (another copy of the film is the way) */
 
 /* A file whose only sound the TV can't decode, or whose picture is Dolby Vision profile 7, converted on this device
    (libsbdts: video copied, a profile 7 picture as 8.1, the sound as Dolby Digital or as it is) and served as local HLS: /h/<id>/index.m3u8 and /h/<id>/<n>.ts, or, for a file without a keyframe index,

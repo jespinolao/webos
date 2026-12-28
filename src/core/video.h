@@ -14,6 +14,10 @@ void   video_set_live(int on);               /* the source is a live broadcast: 
    times count from that moment, the length is durSec */
 void   video_load_timed(const char *base, double durSec);
 void   video_unload(void);                   /* releases the decoder now */
+/* (this fork) the film loaded again at its moment, its sound and subtitle tracks kept: url: from another address, NULL
+   the same one; paused: it stays paused */
+void   video_again(const char *url, double at, int paused);
+int    video_paused_by_us(void);             /* (this fork) the viewer's pause, still so when the TV has given the stream up meanwhile */
 void   video_play(void);
 void   video_pause(void);
 void   video_set_rate(float rate);

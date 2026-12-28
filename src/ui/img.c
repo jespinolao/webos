@@ -421,11 +421,12 @@ void img_release_unused(int keepMb) {
     for (int b = 0; b < BUCKETS; b++) for (Img *i = table[b]; i; i = i->next) if (i->tex && !i->pin && i->lastUse < oldest) oldest = i->lastUse;
     if (oldest == 0xffffffffu) return;
     if (frameNo - oldest < (pass < 4 ? 120u : 3u)) { if (pass < 4 && usedBytes > keep + keep / 8) { pass = 3; continue; } return; } /* what was on screen in the last 2 s stays (a step back never reloads it); a real overflow (an eighth over) takes what was not drawn in the last 3 frames: before, that step was never reached once all were that recent, and a fast scroll went to 67 of 40 MB (Android TV's stress loops) */
-    for (int b = 0; b < BUCKETS; b++) for (Img *i = table[b]; i; i = i->next)
-      if (i->tex && !i->pin && i->lastUse <= oldest + 30) { gfx_tex_recycle(i->tex, i->pw, i->ph, i->pch, 1); i->tex = 0; usedBytes -= i->bytes; i->bytes = 0; i->evictAt = mono_s(); stEvict++;
+    unsigned safe = frameNo > 3u ? frameNo - 3u : 0u, cut = oldest + 30u; if (cut > safe) cut = safe;
+    for (int b = 0; b < BUCKETS && usedBytes > keep; b++) for (Img *i = table[b]; i && usedBytes > keep; i = i->next)
+      if (i->tex && !i->pin && i->lastUse <= cut) { gfx_tex_recycle(i->tex, i->pw, i->ph, i->pch, 1); i->tex = 0; usedBytes -= i->bytes; i->bytes = 0; i->evictAt = mono_s(); stEvict++;
         /* loaded again (from its small copy) only when it is asked for again: queueing it at once made a loop under
            memory pressure (decode, upload, evict, decode...) that filled the queue, and a new backdrop could not get in */
-        i->state = 2; i->wantTex = 0; }
+        pthread_mutex_lock(&mu); if (i->state != 0 && i->state != 1 && !i->inDone) { i->state = 2; i->wantTex = 0; } pthread_mutex_unlock(&mu); }
   }
 }
 void img_cover_uv(float ta, float ba, int top, float *u0, float *v0, float *u1, float *v1) {

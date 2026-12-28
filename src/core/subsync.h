@@ -10,11 +10,12 @@
 typedef struct SubSync SubSync;
 typedef struct { double s, e; const char *t; } SyncLine;
 enum { SYNC_RUNNING = 0, SYNC_OK = 1, SYNC_UNSURE = 2, SYNC_NOSUB = 3, SYNC_NOREF = 4 }; /* NOREF: no other subtitle made for this file */
-typedef struct { int st; double d, f; float score; int byWords; } SyncResult;
+typedef struct { int st; double d, f; float score; int byWords; float margin; } SyncResult; /* margin: (this fork) by how much it beats the next answer (timing only) */
 #define SYNC_BEHIND_S 180.0   /* the reference is read around the playhead: this much before it... */
 #define SYNC_AHEAD_S 260.0    /* ...and this much after */
 /* X: the subtitle's own times (original, unshifted); R: the reference's lines near center (copied, any order) */
 SubSync *subsync_start(const Cue *X, int nx, const SyncLine *R, int nr, double center);
+SubSync *subsync_start_span(const Cue *X, int nx, const SyncLine *R, int nr, double center, double behind, double ahead); /* (this fork) over a stretch of its own: the check made while the film plays (core/autosync) */
 /* When the file has no text track: another subtitle made for this file as the reference, looked for, downloaded and
    matched on the job's thread (by the file's hash on OpenSubtitles first, then refs: hm / own first, then by how well
    rel matches the file's name; curUrl, the subtitle being synced, is never its own reference). q: the stream (its

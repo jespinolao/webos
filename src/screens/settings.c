@@ -1193,5 +1193,5 @@ static void draw(void) {
       x += (rtl ? -1 : 1) * (key_hint(x, cy, ks[i].k2 ? ks[i].k2 : ks[i].k, ks[i].l, WHITE_A(220), rtl) + 40); }
     gfx_offset_pop(); gfx_opacity_pop(); }
 }
-static void leave(void) { pstudio_demo_free(); homeedit_demo_free(); }
+static void leave(void) { pstudio_demo_free(); homeedit_demo_free(); for (int i = 0; i < 3; i++) gfx_target_free(&pvT[i]); pvSrc = 0; }
 Screen setScreen = { enter, leave, key, tick, draw, NULL, NULL, NULL };

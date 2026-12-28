@@ -567,6 +567,7 @@ void gfx_clip_push(float x, float y, float w, float h) {
   if (nclip < 16) clips[nclip] = curClip; nclip++; curClip = c; apply_clip();
 }
 void gfx_clip_pop(void) { if (!nclip) return; nclip--; if (nclip < 16) curClip = clips[nclip]; apply_clip(); }
+int gfx_clip_rect(float *x, float *y, float *w, float *h) { if (!nclip) return 0; *x = curClip.x; *y = curClip.y; *w = curClip.w; *h = curClip.h; return 1; }
 void gfx_opacity_push(float k) { if (nopac < 16) opac[nopac] = curOpac; nopac++; curOpac *= k; }
 void gfx_opacity_pop(void) { if (!nopac) return; nopac--; if (nopac < 16) curOpac = opac[nopac]; }
 void gfx_offset_push(float dx, float dy) { if (noff < 16) { offx[noff] = curOx; offy[noff] = curOy; } noff++; curOx += dx * curSx; curOy += dy * curSy; }

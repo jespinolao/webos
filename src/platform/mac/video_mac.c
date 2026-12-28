@@ -45,6 +45,8 @@ void video_load(const char *u) { if (R()) { av_load(u); return; } snprintf(url, 
 void video_load_timed(const char *base, double durSec) { char u[4200]; snprintf(u, sizeof u, "%s?t=0", base); video_load(u); if (durSec > 0) dur = durSec; }
 void video_unload(void) { if (R()) { av_unload(); return; } pullGen++; st = VID_IDLE; live = 0; url[0] = 0; }
 void video_play(void) { if (R()) { av_play(); return; } if (st == VID_PAUSED) { st = VID_PLAYING; t0 = SDL_GetTicks() / 1000.0 - pos; } }
+void video_again(const char *u, double at, int paused) { char k[4200]; snprintf(k, sizeof k, "%s", u && *u ? u : url); video_load(k); if (at > 1) video_seek(at); if (paused) video_pause(); }
+int video_paused_by_us(void) { return video_state() == VID_PAUSED; }
 int video_has_media(void) { if (R()) return av_has_media(); return live; }
 void video_set_volume(int pct, int easeMs) { if (R()) { av_volume(pct, easeMs); return; } (void)pct; (void)easeMs; }
 void video_pause(void) { if (R()) { av_pause(); return; } if (st == VID_PLAYING) { st = VID_PAUSED; pausedAt = pos; } }

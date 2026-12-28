@@ -174,7 +174,7 @@ out:
 }
 static int match(SubSync *j, SyncResult *r) {
   if (by_text(j, &r->d, &r->f)) { r->st = SYNC_OK; r->byWords = 1; r->score = 1; fprintf(stderr, "[subsync] words d=%.2f f=%.4f\n", r->d, r->f); return 1; }
-  if (!j->cancel && by_timing(j, &r->d, &r->f, &r->score, NULL)) { r->st = SYNC_OK; return 1; }
+  TimingAns tm; if (!j->cancel && by_timing(j, &r->d, &r->f, &r->score, &tm)) { r->st = SYNC_OK; r->margin = (float)(tm.best.r - tm.second.r); return 1; }
   return 0;
 }
 /* against a whole other subtitle: all of it first; one made for another cut fits only part of the film with one shift,
@@ -193,7 +193,7 @@ static int match_ref(SubSync *j, SyncResult *r, TimingAns *tm) {
 }
 static void finish(SubSync *j, SyncResult r) { pthread_mutex_lock(&j->mu); j->res = r; j->done = 1; pthread_mutex_unlock(&j->mu); release(j); }
 static void *sync_main(void *arg) {
-  SubSync *j = arg; SyncResult r = { SYNC_UNSURE, 0, 1, 0, 0 };
+  SubSync *j = arg; SyncResult r = { SYNC_UNSURE, 0, 1, 0, 0, 0 };
   if (j->total < 10) r.st = SYNC_NOSUB; else match(j, &r);
   finish(j, r); return NULL;
 }
@@ -212,8 +212,9 @@ static void load_x(SubSync *j, const Cue *X, int nx) {
   j->total = nx; /* (few of them near the playhead: the matchers say they are unsure) */
 }
 static void start(SubSync *j, void *(*fn)(void *)) { pthread_t t; if (pthread_create(&t, NULL, fn, j)) fn(j); else pthread_detach(t); }
-SubSync *subsync_start(const Cue *X, int nx, const SyncLine *R, int nr, double center) {
-  SubSync *j = job_new(center, SYNC_BEHIND_S, SYNC_AHEAD_S, nx, nr); if (!j) return NULL;
+SubSync *subsync_start(const Cue *X, int nx, const SyncLine *R, int nr, double center) { return subsync_start_span(X, nx, R, nr, center, SYNC_BEHIND_S, SYNC_AHEAD_S); }
+SubSync *subsync_start_span(const Cue *X, int nx, const SyncLine *R, int nr, double center, double behind, double ahead) {
+  SubSync *j = job_new(center, behind, ahead, nx, nr); if (!j) return NULL;
   load_x(j, X, nx); char tmp[TXT_MAX + 1];
   for (int i = 0; i < nr && j->nr < R_MAX; i++) { WLine *o = &j->r[j->nr++]; o->s = R[i].s; o->e = R[i].e; snprintf(tmp, sizeof tmp, "%s", R[i].t ? R[i].t : ""); words_of(tmp, o); }
   start(j, sync_main); return j;
@@ -329,7 +330,7 @@ static int agree(const SubSync *j, const RefAns *a, const RefAns *b) {
 }
 static void *ref_main(void *arg) {
   plat_thread_background(5);
-  SubSync *j = arg; SyncResult r = { SYNC_NOREF, 0, 1, 0, 0 }; SubQuery *q = &j->q;
+  SubSync *j = arg; SyncResult r = { SYNC_NOREF, 0, 1, 0, 0, 0 }; SubQuery *q = &j->q;
   if (j->total < 10) { r.st = SYNC_NOSUB; finish(j, r); return NULL; }
   if (!q->hash[0] && q->hashable && !j->cancel) { double sz = q->size; char h[17]; if (subs_os_hash(q->url, &sz, h)) { snprintf(q->hash, sizeof q->hash, "%s", h); q->size = sz; } }
   if (q->hash[0] && q->type[0] && q->vid[0] && !j->cancel) by_hash(j);
@@ -355,7 +356,7 @@ static void *ref_main(void *arg) {
     for (int k = 0; k < n && j->nr < R_MAX; k++) { WLine *o = &j->r[j->nr++]; o->s = cs[k].s; o->e = cs[k].e; snprintf(tmp, sizeof tmp, "%s", cs[k].t ? cs[k].t : ""); words_of(tmp, o); }
     subs_free(cs, n);
     fprintf(stderr, "[sync] reference read: %d lines (%d kept)\n", n, j->nr);
-    j->stage = 0; SyncResult one = { SYNC_UNSURE, 0, 1, 0, 0 }; TimingAns tm; int ok = match_ref(j, &one, &tm);
+    j->stage = 0; SyncResult one = { SYNC_UNSURE, 0, 1, 0, 0, 0 }; TimingAns tm; int ok = match_ref(j, &one, &tm);
     RefAns a; memset(&a, 0, sizeof a); a.ci = i;
     if (ok) { a.ok = 1; a.f = one.f; a.d = one.d; a.r = one.byWords ? 1 : tm.best.r; a.m = one.byWords ? 1 : tm.best.r - tm.second.r; a.local = !one.byWords && tm.best.r > 0 && tm.local; }
     else if (tm.best.r >= .35 && tm.z >= 5) { a.f = tm.best.f; a.d = round(tm.best.d * 100) / 100; a.r = tm.best.r; a.m = tm.best.r - tm.second.r; a.local = tm.local; } /* not clear alone: kept in case another agrees */

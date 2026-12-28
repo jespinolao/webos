@@ -10,6 +10,13 @@ int hit_count(void) { return n; }
 void hit_trim(int to) { if (to >= 0 && to < n) n = to; }
 static void add(float x, float y, float w, float h, HitFn focus, HitFn act, int a, int b, int shield, int nav) {
   if (n >= MAXHIT) return; float x0 = x, y0 = y, x1 = x + w, y1 = y + h; gfx_xform_point(&x0, &y0); gfx_xform_point(&x1, &y1);
+  gfx_mirror_span(&x0, &x1);
+  float cx, cy, cw, ch;
+  if (gfx_clip_rect(&cx, &cy, &cw, &ch)) {
+    if (x0 < cx) x0 = cx; if (y0 < cy) y0 = cy;
+    if (x1 > cx + cw) x1 = cx + cw; if (y1 > cy + ch) y1 = cy + ch;
+    if (x1 <= x0 || y1 <= y0) return;
+  }
   Hit *t = &hits[n++]; t->x = x0; t->y = y0; t->w = x1 - x0; t->h = y1 - y0; t->focus = focus; t->act = act; t->a = a; t->b = b; t->shield = shield; t->nav = nav;
 }
 void hit_add(float x, float y, float w, float h, HitFn focus, HitFn act, int a, int b) { add(x, y, w, h, focus, act, a, b, 0, 0); }

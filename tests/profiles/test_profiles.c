@@ -316,7 +316,14 @@ static void test_addons(void) {
     profiles_use(b); wait_switch(); store_set("adOn_com.a", "true"); profiles_use(PROF_MAIN); wait_switch(); /* (this device moves on) */
     int ch = back ? profsync_merge_bundle(b, back, NULL) : 0; profiles_use(b); wait_switch();
     CHECK(ch == 0 && !strcmp(store_get("adOn_com.a", ""), "true"), "an older entry from the account never undoes a newer switch here");
-    cJSON_Delete(back); cJSON_Delete(it); cJSON_Delete(bb); profiles_use(PROF_MAIN); wait_switch(); } }
+    cJSON_Delete(back); cJSON_Delete(it); cJSON_Delete(bb); profiles_use(PROF_MAIN); wait_switch(); }
+  /* Home's rows: an arranged Home of 60 rows, half of them hidden, sealed for the account, opened and taken whole; any other preference stays short */
+  { static char lay[8192]; size_t n = (size_t)snprintf(lay, sizeof lay, "{\"o\":[\"live\",\"cw\""); for (int i = 0; i < 60; i++) n += (size_t)snprintf(lay + n, sizeof lay - n, ",\"c:h%016x\"", i * 7919);
+    n += (size_t)snprintf(lay + n, sizeof lay - n, "],\"h\":[\"fy\""); for (int i = 0; i < 60; i += 2) n += (size_t)snprintf(lay + n, sizeof lay - n, ",\"c:h%016x\"", i * 7919); snprintf(lay + n, sizeof lay - n, "]}");
+    cJSON *hb = bundle_of("homeLayout", lay, 960000, "phone001"); char nm[64]; cJSON *it = carry_wrap("prefs:main", hb, "2026-11-26T10:00:00.000Z"), *back = it ? carry_unwrap(it, nm, sizeof nm) : NULL;
+    CHECK(back && profsync_merge_bundle(PROF_MAIN, back, NULL) == 1 && !strcmp(store_get("homeLayout", ""), lay), "Home's rows from another device: taken whole");
+    cJSON_Delete(back); cJSON_Delete(it); cJSON_Delete(hb);
+    char *was = strdup(store_get("subsLang", "")); hb = bundle_of("subsLang", lay, 970000, "phone001"); CHECK(profsync_merge_bundle(PROF_MAIN, hb, NULL) == 0 && !strcmp(store_get("subsLang", ""), was), "an overlong value of another preference: still not taken"); cJSON_Delete(hb); free(was); } }
 int main(void) {
   snprintf(dir, sizeof dir, "%s/sb-profiles-test-%d", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp", (int)getpid());
   test_rule1(); test_routing(); test_lock(); test_merge(); test_parking(); test_recovery(); test_sync(); test_sets(); test_carry(); test_cap(); test_addons();

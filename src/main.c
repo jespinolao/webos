@@ -489,6 +489,7 @@ int main(int argc, char **argv) {
   applog_heartbeat(0); /* (the watchdog stops watching: a long exit is no freeze) */
   fprintf(stderr, "[exit] after %d frames\n", frame);
   p2p_shutdown(); /* the engine's threads end and its buffer files go */
+  store_writes_wait(); /* (this fork, after upstream #198: a state file still waiting to be written would land over the newer one written here) */
   store_flush();
   SDL_GL_DeleteContext(ctx); SDL_DestroyWindow(win); SDL_Quit();
   return 0;
