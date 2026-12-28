@@ -22,14 +22,16 @@ extern double app_now(void);
 #define CHECK_EVERY 900.0   /* Trakt's last activities: every 15 minutes */
 #define AFTER_FILM  5.0     /* and a few seconds after a film is closed (what was just watched) */
 #define MAX_BODY    (12L << 20) /* an answer bigger than this is left (a TV's memory first) */
+#define PAGE        250         /* titles a page asked for (Trakt's most; it sends fewer with the episodes in) */
+#define MAX_PAGES   200         /* and pages a list, whatever a server says */
 
-typedef struct { char id[16]; long long at; } TwM;                                   /* a film: when last watched */
-typedef struct { char id[16]; long long at; int n; unsigned *se; long long *eat; } TwS; /* a show: its episodes (season << 16 | number, sorted) and when */
-typedef struct { TwM *m; int nm; TwS *s; int ns; char am[40], ae[40]; } TwData;          /* am / ae: Trakt's last activity for films / episodes */
+typedef struct { char id[16]; long long at; int min; } TwM;                          /* a film: when last watched, and its minutes, every play */
+typedef struct { char id[16]; long long at; int n, min; unsigned *se; long long *eat; } TwS; /* a show: its episodes (season << 16 | number, sorted) and when, and its minutes */
+typedef struct { TwM *m; int nm; TwS *s; int ns; char am[40], ae[40]; int films, eps; long minF, minE; } TwData; /* am / ae: Trakt's last activity for films / episodes; watched in all: films, episodes (-1 not known) and their minutes */
 static char wlActs[96]; /* the watchlist's last change as last read ("" not yet: the first read only notes it) */
 static TwData *D;             /* what shows (main thread only; never changed once made, replaced whole) */
 static unsigned ver = 1, gen = 1;  /* gen: the connection's; an answer for an earlier one is dropped */
-static struct { int loaded, busy, needM, needE, needP, wasOpen, writes; char pa[80]; double nextAt; char am[40], ae[40]; TwM *m; int nm; TwS *s; int ns; int haveM, haveE; } W;
+static struct { int loaded, busy, needM, needE, needP, wasOpen, writes, want; char pa[80]; double nextAt; char am[40], ae[40]; TwM *m; int nm; TwS *s; int ns; int haveM, haveE, page; unsigned sum; } W; /* want: the totals asked for; page, sum: the page of a list being read, and the one before it */
 
 static void data_free(TwData *d) { if (!d) return; free(d->m); for (int i = 0; i < d->ns; i++) { free(d->s[i].se); free(d->s[i].eat); } free(d->s); free(d); }
 static long long iso_t(const char *s) { struct tm t; memset(&t, 0, sizeof t);
@@ -40,30 +42,45 @@ static int cmp_s(const void *a, const void *b) { return strcmp(((const TwS *)a)-
 static int is_tt(const char *id) { return id && id[0] == 't' && id[1] == 't' && strlen(id) < 16; }
 
 /* ---- reading: Trakt's answers and the disk copy, on a thread of their own ---- */
-/* /sync/watched/movies: [{ last_watched_at, movie: { ids: { imdb } } }] */
-static TwM *build_movies(const cJSON *j, int *n) {
-  int cap = cJSON_GetArraySize(j); TwM *m = calloc(cap ? cap : 1, sizeof *m); *n = 0; if (!m) return NULL; const cJSON *e;
-  cJSON_ArrayForEach(e, j) { const char *id = js_str(js_obj(js_obj(e, "movie"), "ids"), "imdb", ""); if (!is_tt(id)) continue;
-    snprintf(m[*n].id, sizeof m[*n].id, "%s", id); m[*n].at = iso_t(js_str(e, "last_watched_at", "")); (*n)++; }
-  qsort(m, *n, sizeof *m, cmp_m); return m; }
+/* the id a title is kept under: IMDb's; without one Trakt's own (it counts as watched, no mark is looked for by it) */
+static void title_id(const cJSON *t, char *out, size_t cap) { const cJSON *ids = js_obj(t, "ids"); const char *im = js_str(ids, "imdb", "");
+  if (is_tt(im)) snprintf(out, cap, "%s", im); else snprintf(out, cap, "trakt:%u", (unsigned)js_num(ids, "trakt", 0) % 1000000000u); }
+/* a page of /sync/watched/movies?extended=full, added to those before it: [{ plays, last_watched_at, movie: { runtime, ids: { imdb, trakt } } }].
+   0: no memory for it */
+static int add_movies(const cJSON *j, TwM **list, int *n) {
+  TwM *m = realloc(*list, (size_t)(*n + cJSON_GetArraySize(j) + 1) * sizeof *m); if (!m) return 0; *list = m; const cJSON *e;
+  cJSON_ArrayForEach(e, j) { const cJSON *t = js_obj(e, "movie"); TwM *o = &m[(*n)++]; memset(o, 0, sizeof *o); title_id(t, o->id, sizeof o->id);
+    o->at = iso_t(js_str(e, "last_watched_at", "")); o->min = (int)(js_num(e, "plays", 1) * js_num(t, "runtime", 0)); }
+  qsort(m, (size_t)*n, sizeof *m, cmp_m); int k = 0; /* (one on two pages, the list having moved meanwhile: once, the newer) */
+  for (int i = 0; i < *n; i++) { if (!k || strcmp(m[k - 1].id, m[i].id)) m[k++] = m[i]; else if (m[i].at > m[k - 1].at) m[k - 1] = m[i]; }
+  *n = k; return 1; }
 static int cmp_u(const void *a, const void *b) { unsigned x = *(const unsigned *)a, y = *(const unsigned *)b; return x < y ? -1 : x > y; }
-/* /sync/watched/shows: [{ last_watched_at, show: { ids: { imdb } }, seasons: [{ number, episodes: [{ number, last_watched_at }] }] }] */
-static TwS *build_shows(const cJSON *j, int *n) {
-  int cap = cJSON_GetArraySize(j); TwS *s = calloc(cap ? cap : 1, sizeof *s); *n = 0; if (!s) return NULL; const cJSON *e;
-  cJSON_ArrayForEach(e, j) { const char *id = js_str(js_obj(js_obj(e, "show"), "ids"), "imdb", ""); if (!is_tt(id)) continue;
-    int ne = 0; const cJSON *se, *ep; cJSON_ArrayForEach(se, js_arr(e, "seasons")) ne += cJSON_GetArraySize(js_arr(se, "episodes"));
-    TwS *o = &s[*n]; snprintf(o->id, sizeof o->id, "%s", id); o->at = iso_t(js_str(e, "last_watched_at", ""));
-    o->se = calloc(ne ? ne : 1, sizeof *o->se); o->eat = calloc(ne ? ne : 1, sizeof *o->eat); if (!o->se || !o->eat) { free(o->se); free(o->eat); continue; }
+/* a page of /sync/watched/shows?extended=full,progress (its seasons come only when asked for), added to those before it:
+   [{ plays, last_watched_at, show: { runtime, ids: { imdb, trakt } }, seasons: [{ number, episodes: [{ number, last_watched_at }] }] }].
+   0: no memory for it */
+static int add_shows(const cJSON *j, TwS **list, int *n) {
+  TwS *s = realloc(*list, (size_t)(*n + cJSON_GetArraySize(j) + 1) * sizeof *s); if (!s) return 0; *list = s; const cJSON *e;
+  cJSON_ArrayForEach(e, j) { const cJSON *t = js_obj(e, "show"), *se, *ep;
+    int ne = 0; cJSON_ArrayForEach(se, js_arr(e, "seasons")) ne += cJSON_GetArraySize(js_arr(se, "episodes"));
+    TwS *o = &s[*n]; memset(o, 0, sizeof *o); title_id(t, o->id, sizeof o->id); o->at = iso_t(js_str(e, "last_watched_at", ""));
+    o->se = calloc(ne ? ne : 1, sizeof *o->se); o->eat = calloc(ne ? ne : 1, sizeof *o->eat); if (!o->se || !o->eat) { free(o->se); free(o->eat); return 0; }
     /* (sorted by season and number with their times: an insertion keeps both arrays in step) */
     cJSON_ArrayForEach(se, js_arr(e, "seasons")) { int sn = (int)js_num(se, "number", -1); if (sn < 0 || sn > 0xffff) continue;
       cJSON_ArrayForEach(ep, js_arr(se, "episodes")) { int en = (int)js_num(ep, "number", -1); if (en < 0 || en > 0xffff || o->n >= ne) continue;
         unsigned k = (unsigned)sn << 16 | (unsigned)en; long long at = iso_t(js_str(ep, "last_watched_at", "")); int i = o->n++;
         while (i > 0 && o->se[i - 1] > k) { o->se[i] = o->se[i - 1]; o->eat[i] = o->eat[i - 1]; i--; } o->se[i] = k; o->eat[i] = at; } }
-    (*n)++; }
-  qsort(s, *n, sizeof *s, cmp_s); return s; }
-/* the disk copy: {"am","ae","m":[[id,at]...],"s":[[id,at,[s,e,at,...]]...]} */
+    o->min = (int)(js_num(e, "plays", o->n) * js_num(t, "runtime", 0)); (*n)++; }
+  qsort(s, (size_t)*n, sizeof *s, cmp_s); int k = 0; /* (once each, as the films) */
+  for (int i = 0; i < *n; i++) { if (!k || strcmp(s[k - 1].id, s[i].id)) { s[k++] = s[i]; continue; }
+    TwS old = s[i]; if (old.at > s[k - 1].at) { old = s[k - 1]; s[k - 1] = s[i]; } free(old.se); free(old.eat); }
+  *n = k; return 1; }
+/* the disk copy: {"v":2,"am","ae","t":[films, their minutes, episodes, their minutes],"m":[[id,at]...],"s":[[id,at,[s,e,at,...]]...]}.
+   One from before (no "v") was read when Trakt no longer sent the shows' episodes unasked, nor more than a page of a
+   list: shown until both lists are read again, whatever Trakt's last activity (none kept: never the same) */
 static TwData *from_disk(const cJSON *j) {
-  TwData *d = calloc(1, sizeof *d); if (!d) return NULL; snprintf(d->am, sizeof d->am, "%s", js_str(j, "am", "")); snprintf(d->ae, sizeof d->ae, "%s", js_str(j, "ae", ""));
+  TwData *d = calloc(1, sizeof *d); if (!d) return NULL; const cJSON *t = js_arr(j, "t"); d->films = d->eps = -1;
+  if (js_num(j, "v", 1) >= 2 && cJSON_GetArraySize(t) == 4) { snprintf(d->am, sizeof d->am, "%s", js_str(j, "am", "")); snprintf(d->ae, sizeof d->ae, "%s", js_str(j, "ae", ""));
+    double x[4]; for (int i = 0; i < 4; i++) { const cJSON *y = cJSON_GetArrayItem(t, i); x[i] = cJSON_IsNumber(y) ? y->valuedouble : 0; } d->films = (int)x[0]; d->minF = (long)x[1]; d->eps = (int)x[2]; d->minE = (long)x[3]; }
   const cJSON *ma = js_arr(j, "m"), *sa = js_arr(j, "s"), *e; int cm = cJSON_GetArraySize(ma), cs = cJSON_GetArraySize(sa);
   d->m = calloc(cm ? cm : 1, sizeof *d->m); d->s = calloc(cs ? cs : 1, sizeof *d->s); if (!d->m || !d->s) { data_free(d); return NULL; }
   cJSON_ArrayForEach(e, ma) { const cJSON *id = cJSON_GetArrayItem(e, 0); if (!cJSON_IsString(id) || !is_tt(id->valuestring)) continue;
@@ -76,7 +93,8 @@ static TwData *from_disk(const cJSON *j) {
   qsort(d->m, d->nm, sizeof *d->m, cmp_m); qsort(d->s, d->ns, sizeof *d->s, cmp_s); /* (kept sorted, sorted again in case) */
   return d; }
 static char *to_disk(const TwData *d) {
-  cJSON *o = cJSON_CreateObject(), *ma = NULL, *sa = NULL; cJSON_AddStringToObject(o, "am", d->am); cJSON_AddStringToObject(o, "ae", d->ae);
+  cJSON *o = cJSON_CreateObject(), *ma = NULL, *sa = NULL; cJSON_AddNumberToObject(o, "v", 2); cJSON_AddStringToObject(o, "am", d->am); cJSON_AddStringToObject(o, "ae", d->ae);
+  { double x[4] = { d->films, (double)d->minF, d->eps, (double)d->minE }; cJSON_AddItemToObject(o, "t", cJSON_CreateDoubleArray(x, 4)); }
   ma = cJSON_AddArrayToObject(o, "m"); sa = cJSON_AddArrayToObject(o, "s");
   for (int i = 0; i < d->nm; i++) { cJSON *e = cJSON_CreateArray(); cJSON_AddItemToArray(e, cJSON_CreateString(d->m[i].id)); cJSON_AddItemToArray(e, cJSON_CreateNumber((double)d->m[i].at)); cJSON_AddItemToArray(ma, e); }
   for (int i = 0; i < d->ns; i++) { const TwS *s = &d->s[i]; cJSON *e = cJSON_CreateArray(), *eps = cJSON_CreateArray(); cJSON_AddItemToArray(e, cJSON_CreateString(s->id)); cJSON_AddItemToArray(e, cJSON_CreateNumber((double)s->at));
@@ -85,15 +103,16 @@ static char *to_disk(const TwData *d) {
   char *t = cJSON_PrintUnformatted(o); cJSON_Delete(o); return t; }
 static void disk_path(char *p, size_t cap) { char nm[200]; profiles_person_file("trakt-watched.json", nm, sizeof nm); snprintf(p, cap, "%s/%s", store_data_dir(), nm); } /* (the person in use: main keeps today's name) */
 
-typedef struct { int kind, gen; char *body; char path[1200]; TwData *d; TwM *m; int nm; TwS *s; int ns; } Job; /* kind: 0 the disk copy, 1 films, 2 shows, 3 a write */
+typedef struct { int kind, gen; char *body; char path[1200]; TwData *d; TwM *m; int nm; TwS *s; int ns, got; unsigned sum; } Job; /* kind: 0 the disk copy, 1 a page of films, 2 of shows (m, s: with those before it; got: how many it had, -1 not read; sum: what it was), 3 a write */
 static void job_done(int st, const unsigned char *b, size_t n, void *ud);
 static void *job_run(void *a) { Job *k = a; plat_thread_background(5);
   if (k->kind == 3) { char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.tmp", k->path); FILE *f = fopen(tmp, "wb"); size_t len = strlen(k->body);
     if (f) { size_t w = fwrite(k->body, 1, len, f); fclose(f); if (w == len) rename(tmp, k->path); else remove(tmp); } free(k->body); k->body = NULL; net_file("", job_done, k); return NULL; } /* (whole or not at all; then told: written for a connection gone meanwhile, it goes) */
   if (k->kind == 0) { FILE *f = fopen(k->path, "rb"); if (f) { fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
       if (n > 0 && n < MAX_BODY) { char *t = malloc((size_t)n + 1); if (t && fread(t, 1, (size_t)n, f) == (size_t)n) { t[n] = 0; cJSON *j = cJSON_Parse(t); if (j) k->d = from_disk(j); cJSON_Delete(j); } free(t); } fclose(f); } }
-  else { cJSON *j = cJSON_Parse(k->body); free(k->body); k->body = NULL;
-    if (cJSON_IsArray(j)) { if (k->kind == 1) k->m = build_movies(j, &k->nm); else k->s = build_shows(j, &k->ns); } cJSON_Delete(j); }
+  else { k->sum = 2166136261u; for (const char *c = k->body; *c; c++) k->sum = (k->sum ^ (unsigned char)*c) * 16777619u;
+    cJSON *j = cJSON_Parse(k->body); free(k->body); k->body = NULL; k->got = cJSON_IsArray(j) ? cJSON_GetArraySize(j) : -1;
+    if (k->got > 0 && !(k->kind == 1 ? add_movies(j, &k->m, &k->nm) : add_shows(j, &k->s, &k->ns))) k->got = -1; cJSON_Delete(j); }
   net_file("", job_done, k); return NULL; } /* (handed back on the drawing thread's next frame) */
 static void job_start(Job *k) { pthread_t t; if (pthread_create(&t, NULL, job_run, k) == 0) { pthread_detach(t); return; } job_run(k); }
 
@@ -101,14 +120,19 @@ static void job_start(Job *k) { pthread_t t; if (pthread_create(&t, NULL, job_ru
 static void finish(int ok) { /* the new picture: what was asked again, what was not kept */
   if (ok && (W.haveM || W.haveE)) { TwData *d = calloc(1, sizeof *d);
     if (d) { snprintf(d->am, sizeof d->am, "%s", W.haveM ? W.am : D ? D->am : ""); snprintf(d->ae, sizeof d->ae, "%s", W.haveE ? W.ae : D ? D->ae : ""); /* (a part not read again keeps its own: never marked as read) */
-      if (W.haveM) { d->m = W.m; d->nm = W.nm; W.m = NULL; } else if (D) { d->m = D->m; d->nm = D->nm; D->m = NULL; D->nm = 0; }
-      if (W.haveE) { d->s = W.s; d->ns = W.ns; W.s = NULL; } else if (D) { d->s = D->s; d->ns = D->ns; D->s = NULL; D->ns = 0; }
+      d->films = D ? D->films : -1; d->eps = D ? D->eps : -1; d->minF = D ? D->minF : 0; d->minE = D ? D->minE : 0;
+      if (W.haveM) { d->m = W.m; d->nm = W.nm; W.m = NULL; d->films = d->nm; d->minF = 0; for (int i = 0; i < d->nm; i++) d->minF += d->m[i].min; } else if (D) { d->m = D->m; d->nm = D->nm; D->m = NULL; D->nm = 0; }
+      if (W.haveE) { d->s = W.s; d->ns = W.ns; W.s = NULL; d->eps = 0; d->minE = 0; for (int i = 0; i < d->ns; i++) { d->eps += d->s[i].n; d->minE += d->s[i].min; } } else if (D) { d->s = D->s; d->ns = D->ns; D->s = NULL; D->ns = 0; }
       if (!d->m) d->m = calloc(1, sizeof *d->m); if (!d->s) d->s = calloc(1, sizeof *d->s);
-      data_free(D); D = d; ver++; fprintf(stderr, "[trakt] watched: %d films, %d shows%s%s\n", d->nm, d->ns, W.haveM ? " (films asked again)" : "", W.haveE ? " (episodes asked again)" : "");
+      data_free(D); D = d; ver++; fprintf(stderr, "[trakt] watched: %d films, %d shows, %d episodes%s%s\n", d->nm, d->ns, d->eps, W.haveM ? " (films asked again)" : "", W.haveE ? " (episodes asked again)" : "");
       Job *k = calloc(1, sizeof *k); if (k) { k->kind = 3; k->gen = (int)gen; disk_path(k->path, sizeof k->path); k->body = to_disk(D); if (k->body) { W.writes++; job_start(k); } else free(k); } } }
   free(W.m); W.m = NULL; if (W.s) { for (int i = 0; i < W.ns; i++) { free(W.s[i].se); free(W.s[i].eat); } free(W.s); W.s = NULL; }
-  W.haveM = W.haveE = 0; W.busy = 0; }
+  W.nm = W.ns = W.haveM = W.haveE = 0; W.busy = 0; }
 static void on_list(int st, const unsigned char *b, size_t n, void *ud);
+/* a list, page by page up to an empty one (Trakt may send fewer titles than asked, never told by how many came); a show's
+   episodes and the lengths come only when asked for (extended) */
+static int ask_page(int shows) { char p[100]; snprintf(p, sizeof p, "/sync/watched/%s&page=%d&limit=%d", shows ? "shows?extended=full,progress" : "movies?extended=full", W.page, PAGE);
+  return scrobble_get(p, on_list, (void *)(uintptr_t)(gen << 1 | (unsigned)shows)); }
 /* ---- paused positions: a short list, read here (never kept on disk: asked at the start and when Trakt's pauses move) ---- */
 static TwPlay *PB; static int npb; static char pbActs[80];
 static int dropped(long long pid) { const cJSON *d = store_node("twPbDrop"), *e; if (cJSON_IsArray(d)) cJSON_ArrayForEach(e, d) if (cJSON_IsNumber(e) && (long long)e->valuedouble == pid) return 1; return 0; }
@@ -128,21 +152,25 @@ static void on_playback(int st, const unsigned char *b, size_t n, void *ud) {
   else if (st) fprintf(stderr, "[trakt] paused positions not read (%d)\n", st);
   net_json_free(j); ask_next(); }
 static void ask_next(void) {
-  if (W.needM && !W.haveM) { W.needM = 0; if (scrobble_get("/sync/watched/movies", on_list, (void *)(uintptr_t)(gen << 1 | 0))) return; finish(0); return; }
-  if (W.needE && !W.haveE) { W.needE = 0; if (scrobble_get("/sync/watched/shows", on_list, (void *)(uintptr_t)(gen << 1 | 1))) return; finish(0); return; }
+  if (W.needM && !W.haveM) { W.needM = 0; W.page = 1; W.sum = 0; if (ask_page(0)) return; finish(0); return; }
+  if (W.needE && !W.haveE) { W.needE = 0; W.page = 1; W.sum = 0; if (ask_page(1)) return; finish(0); return; }
   if (W.needP) { W.needP = 0; if (scrobble_get("/sync/playback", on_playback, (void *)(uintptr_t)gen)) return; }
   finish(1); }
 static void on_list(int st, const unsigned char *b, size_t n, void *ud) {
   unsigned g = (unsigned)(uintptr_t)ud >> 1; int shows = (int)((uintptr_t)ud & 1); if (g != gen) return; /* (another connection meanwhile) */
   if (st != 200 || !b || (long)n > MAX_BODY) { fprintf(stderr, "[trakt] watched %s not read (%d, %ld bytes)\n", shows ? "shows" : "films", st, (long)n); finish(W.haveM || W.haveE); return; }
-  Job *k = calloc(1, sizeof *k); if (!k || !(k->body = malloc(n + 1))) { free(k); finish(0); return; } memcpy(k->body, b, n); k->body[n] = 0; k->kind = shows ? 2 : 1; k->gen = (int)g; job_start(k); }
+  Job *k = calloc(1, sizeof *k); if (!k || !(k->body = malloc(n + 1))) { free(k); finish(0); return; } memcpy(k->body, b, n); k->body[n] = 0; k->kind = shows ? 2 : 1; k->gen = (int)g;
+  if (shows) { k->s = W.s; k->ns = W.ns; W.s = NULL; W.ns = 0; } else { k->m = W.m; k->nm = W.nm; W.m = NULL; W.nm = 0; } /* (the pages before it) */
+  job_start(k); }
 static void job_done(int st, const unsigned char *b, size_t n, void *ud) { (void)st; (void)b; (void)n; Job *k = ud;
   if (k->kind == 3) { W.writes--; if ((unsigned)k->gen != gen) remove(k->path); free(k); return; } /* (another account's must never be read back) */
   if ((unsigned)k->gen != gen) { if (k->d) data_free(k->d); free(k->m); if (k->s) { for (int i = 0; i < k->ns; i++) { free(k->s[i].se); free(k->s[i].eat); } free(k->s); } free(k); return; }
   if (k->kind == 0) { if (k->d && !D) { D = k->d; ver++; fprintf(stderr, "[trakt] watched, kept: %d films, %d shows\n", D->nm, D->ns); } else data_free(k->d); free(k); return; }
-  if (k->kind == 1) { if (k->m) { W.m = k->m; W.nm = k->nm; W.haveM = 1; } }
-  else if (k->s) { W.s = k->s; W.ns = k->ns; W.haveE = 1; }
-  free(k); ask_next(); }
+  int shows = k->kind == 2, got = k->got, again = k->sum == W.sum; W.sum = k->sum; /* (again: a server that knows no pages, the same one for ever) */
+  if (shows) { W.s = k->s; W.ns = k->ns; } else { W.m = k->m; W.nm = k->nm; } free(k);
+  if (got > 0 && !again && W.page < MAX_PAGES) { W.page++; if (!ask_page(shows)) finish(W.haveM || W.haveE); return; }
+  if (got >= 0) { if (shows) W.haveE = 1; else W.haveM = 1; } /* (whole; one with a page not read: what was here stays) */
+  ask_next(); }
 void (*tw_watchlist_hook)(void); int (*tw_rows_hook)(void);
 static int trakt_marks(void), trakt_cw(void);
 static void on_acts(int st, const unsigned char *b, size_t n, void *ud) {
@@ -152,7 +180,7 @@ static void on_acts(int st, const unsigned char *b, size_t n, void *ud) {
     if (wlActs[0] && strcmp(wl, wlActs) && tw_watchlist_hook) { fprintf(stderr, "[trakt] the watchlist changed: its rows again\n"); tw_watchlist_hook(); } snprintf(wlActs, sizeof wlActs, "%s", wl); }
   snprintf(W.am, sizeof W.am, "%s", js_str(js_obj(j, "movies"), "watched_at", "")); snprintf(W.ae, sizeof W.ae, "%s", js_str(js_obj(j, "episodes"), "watched_at", ""));
   snprintf(W.pa, sizeof W.pa, "%s|%s", js_str(js_obj(j, "movies"), "paused_at", ""), js_str(js_obj(j, "episodes"), "paused_at", "")); net_json_free(j);
-  int marks = trakt_marks(); W.needM = marks && (!D || strcmp(W.am, D->am)); W.needE = marks && (!D || strcmp(W.ae, D->ae)); W.needP = trakt_cw() && strcmp(W.pa, pbActs); W.haveM = W.haveE = 0;
+  int marks = trakt_marks() || W.want; W.needM = marks && (!D || strcmp(W.am, D->am)); W.needE = marks && (!D || strcmp(W.ae, D->ae)); W.needP = trakt_cw() && strcmp(W.pa, pbActs); W.haveM = W.haveE = 0;
   if (!W.needM && !W.needE && !W.needP) { W.busy = 0; return; } /* (nothing new: nothing asked) */
   ask_next(); }
 
@@ -168,7 +196,7 @@ void tw_tick(void) {
   double now = app_now();
   if (!W.loaded && !W.writes) { W.loaded = 1; /* (never while a write is out: one for a connection gone could be read back) */ W.nextAt = now + 5; Job *k = calloc(1, sizeof *k); if (k) { k->kind = 0; k->gen = (int)gen; disk_path(k->path, sizeof k->path); job_start(k); } } /* the disk copy first, Trakt a moment after the start */
   int open = player_open(); if (W.wasOpen && !open) W.nextAt = now + AFTER_FILM; W.wasOpen = open; /* (closed: what was just watched, a moment later) */
-  if ((!trakt_marks() && !trakt_cw() && !(tw_rows_hook && tw_rows_hook())) || W.busy || now < W.nextAt || open) return; /* (never while a film plays) */
+  if ((!trakt_marks() && !trakt_cw() && !W.want && !(tw_rows_hook && tw_rows_hook())) || W.busy || now < W.nextAt || open) return; /* (never while a film plays) */
   W.nextAt = now + CHECK_EVERY; if (scrobble_get("/sync/last_activities", on_acts, (void *)(uintptr_t)gen)) W.busy = 1; }
 
 /* ---- what shows ---- */
@@ -187,6 +215,11 @@ int tw_show_known(const char *id) { return (trakt_marks() && find_s(id) != NULL)
 int tw_ep(const char *showId, int season, int episode) {
   if (!tw_on()) return 0; long long at = trakt_marks() ? ep_at(find_s(showId), season, episode) : -1, ma = mdbw_ep(showId, season, episode); if (ma > at) at = ma; if (at < 0) return 0;
   char key[48]; snprintf(key, sizeof key, "%s:%d:%d", showId, season, episode); long long h = hidden_at(key); return !h || at > h; }
+
+int tw_totals(int *films, int *eps, long *min) {
+  if (scrobble_state() != TRAKT_LINKED) return 0;
+  if (!trakt_marks() && !W.want) { double now = app_now(); W.want = 1; if (W.nextAt > now + 1) W.nextAt = now + 1; } /* (the lists are not read for the marks: now for this) */
+  if (!D || D->films < 0 || D->eps < 0) return 0; *films = D->films; *eps = D->eps; *min = D->minF + D->minE; return 1; }
 
 /* ---- by hand ---- */
 static void on_added(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; (void)ud;
@@ -268,8 +301,8 @@ void tw_play_drop(const char *id) {
   if (c) { while (cJSON_GetArraySize(c) > 200) cJSON_DeleteItemFromArray(c, 0); store_set_node("twPbDrop", c); }
   if (k != npb) { npb = k; ver++; } }
 /* the person in use changed (profiles): what is in memory is let go and theirs read from their own file (nothing deleted) */
-void tw_reload(void) { wlActs[0] = 0; gen++; data_free(D); D = NULL; finish(0); W.loaded = 0; W.needM = W.needE = W.needP = 0; ver++; free(PB); PB = NULL; npb = 0; pbActs[0] = 0; }
+void tw_reload(void) { wlActs[0] = 0; gen++; data_free(D); D = NULL; finish(0); W.loaded = 0; W.needM = W.needE = W.needP = W.want = 0; ver++; free(PB); PB = NULL; npb = 0; pbActs[0] = 0; }
 void tw_forget(void) { wlActs[0] = 0;
-  gen++; data_free(D); D = NULL; finish(0); W.loaded = 0; W.needM = W.needE = W.needP = 0; ver++; /* (writes still out: counted down as they come back) */
+  gen++; data_free(D); D = NULL; finish(0); W.loaded = 0; W.needM = W.needE = W.needP = W.want = 0; ver++; /* (writes still out: counted down as they come back) */
   free(PB); PB = NULL; npb = 0; pbActs[0] = 0;
   char p[1200]; disk_path(p, sizeof p); remove(p); store_remove("twHide"); store_remove("twPbDrop"); }

@@ -25,6 +25,7 @@ const char *T(const char *s) { return s; }
 const char *T1(const char *s, const char *k, const char *v) { (void)k; (void)v; return s; }
 static const char CLIENT[] = "0123456789abcdef0123456789abcdef0123456789a";
 const char *trakt_client_id(void) { return CLIENT; }
+int tw_totals(int *f, int *e, long *m) { (void)f; (void)e; (void)m; return 0; } /* (core/traktwatch.c: tests/traktwatch) */
 
 static int fails, checks;
 #define CHECK(c, what) do { checks++; if (!(c)) { fails++; printf("FAIL %s (line %d)\n", what, __LINE__); } } while (0)

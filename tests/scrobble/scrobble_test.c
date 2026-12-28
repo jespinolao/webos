@@ -1,6 +1,7 @@
 /* tests/scrobble: the Trakt scrobbler (src/core/scrobble.c) against a stand-in network and clock: what it sends for
    each way a film or an episode is watched, how it connects, renews and gives up. tests/scrobble/run.sh */
 #include "core/scrobble.h"
+#include "core/traktwatch.h"
 #include "core/net.h"
 #include "cJSON.h"
 #include <stdio.h>
@@ -17,6 +18,7 @@ const char *store_data_dir(void) { return dataDir; }
 const char *store_get(const char *k, const char *d) { return !strcmp(k, "traktScrobble") ? setting : d; }
 const char *trakt_client_id(void) { return client; }
 int mdblist_on(void) { return 0; } void mdblist_tick(void) {} void mdblist_scrobble(const char *k, const cJSON *b) { (void)k; (void)b; } /* (MDBList: tests/mdblist) */
+static int counted; int tw_totals(int *f, int *e, long *m) { if (!counted) return 0; *f = 81; *e = 1299; *m = 84104; return 1; } /* (what this TV counts from the account's lists: tests/traktwatch) */
 static char acctId[32] = "acct1"; /* the Stremio account signed in ("" signed out) */
 int sb_signed_in(void) { return acctId[0] != 0; }
 const char *sb_user_id(void) { return acctId; }
@@ -37,6 +39,7 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 static int count(const char *urlPart) { int n = 0; for (int i = 0; i < nr; i++) if (strstr(R[i].url, urlPart)) n++; return n; }
 static const Req *last(const char *urlPart) { for (int i = nr - 1; i >= 0; i--) if (strstr(R[i].url, urlPart)) return &R[i]; return NULL; }
+static void answer_last(const char *urlPart, int st, const char *body) { for (int i = nr - 1; i >= 0; i--) if (strstr(R[i].url, urlPart)) { answer(i, st, body); return; } }
 static double progress_of(const Req *r) { cJSON *j = r ? cJSON_Parse(r->body) : NULL; double p = j ? cJSON_GetObjectItem(j, "progress")->valuedouble : -1; cJSON_Delete(j); return p; }
 
 /* a frame loop: dt steps, the player's state and position moving with it */
@@ -68,6 +71,17 @@ int main(void) {
   CHECK(strstr(last("/users/settings")->hdr, "Bearer acc1") != NULL, "asks the name with the token"); answer(nr - 1, 200, "{\"user\":{\"username\":\"tester\"}}");
   CHECK(!strcmp(scrobble_user(), "tester"), "the name kept");
   { char p2[300]; snprintf(p2, sizeof p2, "%s/trakt.auth", dataDir); FILE *f = fopen(p2, "rb"); char b[600] = ""; if (f) { size_t k = fread(b, 1, sizeof b - 1, f); b[k] = 0; fclose(f); } CHECK(strstr(b, "\"refresh\":\"ref1\""), "tokens on disk"); }
+
+  /* the account's card: Trakt's own figures for the accounts it counts them for (VIP); the others get zeros, or nothing:
+     then what this TV counts, and none shown until it knows them */
+  { const TraktProfile *p = scrobble_profile();
+    #define FIGURES(f, e, m) "{\"movies\":{\"plays\":9,\"watched\":" #f ",\"minutes\":" #m "},\"episodes\":{\"plays\":9,\"watched\":" #e ",\"minutes\":" #m "}}"
+    scrobble_profile_ask(); CHECK(count("/users/me/stats") == 1 && !p->haveStats, "the card asks the account's figures"); answer_last("/users/settings", 200, "{\"user\":{\"username\":\"tester\",\"vip\":false}}");
+    answer_last("/users/me/stats", 200, FIGURES(0, 0, 0)); scrobble_profile_ask(); CHECK(p->haveUser && !p->haveStats, "zeros from Trakt are no figures: none shown (%d films)", p->movies);
+    counted = 1; scrobble_profile_ask(); CHECK(p->haveStats && p->movies == 81 && p->episodes == 1299 && p->minutes == 84104, "counted here: %d films, %d episodes, %ld minutes", p->movies, p->episodes, p->minutes);
+    clk += 601; scrobble_profile_ask(); answer_last("/users/me/stats", 200, FIGURES(412, 3210, 1000)); scrobble_profile_ask(); CHECK(count("/users/me/stats") == 2 && p->movies == 412 && p->episodes == 3210 && p->minutes == 2000, "Trakt's own where it has them: %d films, %d episodes, %ld minutes", p->movies, p->episodes, p->minutes);
+    clk += 601; scrobble_profile_ask(); answer_last("/users/me/stats", 204, NULL); scrobble_profile_ask(); CHECK(p->haveStats && p->movies == 81, "nothing from Trakt (204): counted here (%d films)", p->movies);
+    clk += 601; scrobble_profile_ask(); answer_last("/users/me/stats", 0, NULL); scrobble_profile_ask(); CHECK(p->haveStats && p->movies == 81, "no internet: counted here (%d films)", p->movies); answer_all(200); }
 
   /* a film: nothing in the first 10 s, then start; a pause; resumed; a jump; closed half way */
   reset(); pos = 0; play(&movie, 0, 3, 6000); play(&movie, 1, 8, 6000); CHECK(count("/scrobble/") == 0, "nothing in the first seconds (%d)", count("/scrobble/"));

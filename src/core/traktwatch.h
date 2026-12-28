@@ -24,6 +24,10 @@ int      tw_ep(const char *showId, int season, int episode);
 /* by hand (tw_on and tracking on): a film, or a show's episodes (season, number pairs), watched or not */
 void     tw_mark_movie(const char *id, int on);
 void     tw_mark_eps(const char *showId, const int *se, int n, int on);
+/* all the account has watched, for its card (Trakt counts it for VIP accounts only): films, episodes (each once) and
+   minutes (every play, by the title's usual length), from the same lists; 0 while they have not been read. Asked with
+   the marks off, they are read all the same (no mark shows) */
+int      tw_totals(int *films, int *eps, long *min);
 /* Continue Watching from Trakt (Settings > Trakt): the account's paused positions (another app, another device), one
    entry a title shown with the library's, the newer position winning; dismissed here: deleted on Trakt too */
 typedef struct TwPlay { long long pid; char id[16], vid[48], type[8], title[128]; float pct; long long at; } TwPlay; /* at: when paused (s); pct 0..1; vid: an episode's "tt..:s:e", a film's own id */

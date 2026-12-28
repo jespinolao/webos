@@ -1,5 +1,6 @@
 #include "core/scrobble.h"
 #include "core/trakt.h"
+#include "core/traktwatch.h"
 #include "core/mdblist.h"
 #include "core/net.h"
 #include "core/store.h"
@@ -63,6 +64,7 @@ static void ask_user(void) { char h[512]; headers(h, sizeof h, 1); net_get_hdr(A
 /* the account's card (Settings > Log out): its name, VIP, when it joined, and what it has watched; asked when the card
    shows, at most every 10 minutes, kept in memory only */
 static TraktProfile PR; static double prAt = -1e9;
+static int prOwn; /* no figures from Trakt (it counts them for VIP accounts only: the others get zeros, or an empty answer), or no answer: counted here, from what the account has watched */
 const TraktProfile *scrobble_profile(void) { return &PR; }
 static void on_prof_user(int st, const unsigned char *b, size_t n, void *ud) {
   if ((unsigned)(uintptr_t)ud != AG) return; /* (the person before's) */
@@ -73,10 +75,12 @@ static void on_prof_user(int st, const unsigned char *b, size_t n, void *ud) {
 static void on_prof_stats(int st, const unsigned char *b, size_t n, void *ud) {
   if ((unsigned)(uintptr_t)ud != AG) return; /* (the person before's) */
   (void)n; (void)ud; cJSON *j = st == 200 ? net_json(b) : NULL;
-  if (j) { const cJSON *m = js_obj(j, "movies"), *e = js_obj(j, "episodes"); PR.movies = (int)js_num(m, "watched", 0); PR.episodes = (int)js_num(e, "watched", 0); PR.minutes = (long)(js_num(m, "minutes", 0) + js_num(e, "minutes", 0)); PR.haveStats = 1; }
+  const cJSON *m = js_obj(j, "movies"), *e = js_obj(j, "episodes"); int films = (int)js_num(m, "watched", 0), eps = (int)js_num(e, "watched", 0); prOwn = !films && !eps;
+  if (!prOwn) { PR.movies = films; PR.episodes = eps; PR.minutes = (long)(js_num(m, "minutes", 0) + js_num(e, "minutes", 0)); PR.haveStats = 1; }
   net_json_free(j); }
 void scrobble_profile_ask(void) {
   if (A.state != TRAKT_LINKED || !A.access[0]) { if (A.state != TRAKT_LINKED) memset(&PR, 0, sizeof PR); return; }
+  if (prOwn && tw_totals(&PR.movies, &PR.episodes, &PR.minutes)) PR.haveStats = 1; /* (each time: they move as the lists are read again) */
   if (mono() - prAt < 600) return; prAt = mono(); char h[512]; headers(h, sizeof h, 1);
   net_get_hdr(API "/users/settings", h, on_prof_user, (void *)(uintptr_t)AG); net_get_hdr(API "/users/me/stats", h, on_prof_stats, (void *)(uintptr_t)AG); }
 typedef struct { unsigned g; char path[1200]; } RefCtx;
@@ -124,7 +128,7 @@ int scrobble_on(void) { return scrobble_state() == TRAKT_LINKED && strcmp(store_
 /* ---- connecting with a device code ---- */
 static struct { int on, busy, done, over; unsigned tok; char device[160], code[24], url[160], err[160]; double interval, until, nextAt; void (*cb)(int, void *); void *ud; } L;
 /* the person in use changed (profiles): their own link read; what was on its way for the one before is dropped */
-void scrobble_reload(void) { AG++; memset(&A, 0, sizeof A); memset(&L, 0, sizeof L); memset(&PR, 0, sizeof PR); prAt = -1e9; scrobble_init(); }
+void scrobble_reload(void) { AG++; memset(&A, 0, sizeof A); memset(&L, 0, sizeof L); memset(&PR, 0, sizeof PR); prAt = -1e9; prOwn = 0; scrobble_init(); }
 static void on_code(int st, const unsigned char *b, size_t n, void *ud) {
   (void)n; if ((unsigned)(uintptr_t)ud != L.tok || !L.on) return; cJSON *j = st == 200 ? net_json(b) : NULL;
   const char *dc = js_str(j, "device_code", ""), *uc = js_str(j, "user_code", "");
