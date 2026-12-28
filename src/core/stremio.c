@@ -691,6 +691,14 @@ int lib_cw_items(ItemList *out) {
     if (p[i].newEp && !(to > 0 && !(d > 0 && to > d * 0.96))) { snprintf(o->videoId, sizeof o->videoId, "%s", p[i].vid); o->progress = 0; o->left = 0; } } /* nothing part watched: the first new episode, from its start */
   free(p); return n;
 }
+/* (this fork) one title's card in it, exactly as Home's row has it now; and out of it from anywhere (the title page), as
+   its card's menu does it */
+int lib_cw_find(const char *id, Item *out) {
+  ItemList cw; memset(&cw, 0, sizeof cw); int n = lib_cw_items(&cw), on = 0;
+  for (int i = 0; i < n && !on; i++) if (!strcmp(cw.items[i].id, id)) { on = 1; if (out) *out = cw.items[i]; }
+  itemlist_clear(&cw); return on;
+}
+int lib_cw_dismiss(const char *id) { Item it; if (!lib_cw_find(id, &it)) return 0; notify_cw_dismiss(&it); tw_play_drop(it.id); return 1; }
 int lib_cw_info(const Item *it, CwInfo *out) {
   cJSON *l = lib_get(it->id); const cJSON *s = js_obj(l, "state");
   const TwPlay *t = tw_play_of(it->id); if (t && (double)t->at * 1000 > (s ? lib_last_ms(l) : 0) + TW_NEWER) { copy_str(out->vid, sizeof out->vid, t->vid); out->pct = t->pct; out->leftMin = 0; return 1; } /* (Trakt's pause is the newer) */

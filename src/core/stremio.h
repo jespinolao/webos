@@ -88,6 +88,8 @@ cJSON *lib_get(const char *id);         /* the account's item or NULL (belongs t
 int  lib_has(const char *id);           /* in the Library (not removed) */
 void lib_toggle(const Item *it);
 int  lib_cw_items(ItemList *out);       /* Continue Watching, newest first */
+int  lib_cw_find(const char *id, Item *out); /* (this fork) the title's card there, as Home's row has it (out may be NULL); 0: not in it */
+int  lib_cw_dismiss(const char *id);    /* (this fork) out of it, as its card's menu does it (Trakt's pause too); 0: it was not there */
 typedef struct { char vid[SB_VID]; float pct, leftMin; } CwInfo;
 int  lib_cw_info(const Item *it, CwInfo *out);
 float lib_trakt_resume(const char *id, const char *vid); /* Trakt's pause of that video, the newer than the library's: where (0..1), 0 none */

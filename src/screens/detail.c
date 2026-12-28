@@ -37,7 +37,7 @@
 #include "core/coll.h"
 
 #define EP_W 617.0f   /* episode card 589 + gap */
-#define MAXBTN 9 /* (Play, Trailer, Collection, Similar, Library, Reviews, the eye, the mark) */
+#define MAXBTN 10 /* (Play, Dismiss, Trailer, Collection, Similar, Library, Reviews, the eye, the mark, the rating) */
 #define MAXSEASON 64
 #define MAXPPL 7 /* the first of the cast (TMDB's, in billing order): seven faces, clear of the poster */
 #define PP_VIS 10
@@ -52,6 +52,7 @@ static struct {
   DetailParams p; cJSON *meta, *pend; int zone; /* 0 btns, 1 seasons, 2 eps, 3 the people */
   Person ppl[MAXPPL]; int nppl, pIdx; Tween pScroll; unsigned credGen; Timer1 pRingPop; Tween pRingA, pRingX; int pRingOn, pRingEnter; /* enter: the ring's pop as the row takes the focus (it fades up); a move only scales */ float pplY, btnsY0; char facts[3][160]; int nfacts; int collN, collIx; char collKey[24], collName[160]; unsigned collVer; /* facts[2]: its place in a collection */
   Btn btn[MAXBTN]; int btnIdx, nbtn, mkSel; FPill pill; Nudge nudge;
+  int cwOn, cwGone, cwSeen; unsigned cwLv, cwTv; /* (this fork) in Continue Watching now; dismissed on this page; looked up, at which library and Trakt versions */
   Season seasons[MAXSEASON]; int nseasons, seasonIdx, epIdx; const cJSON **eps; int neps; int *watched; char resVid[SB_VID]; float resPct;
   double sT; int sPending; QT seasonsX; FPill sPill; int sPillOn; /* the season highlight glides between the pills, as the sheets' does */ Tween epsX; Timer1 epsIn; int epsStale; Tween epRingX, epRingA; Timer1 epRingPop; int epRingOn;
   int col; Tween lowerY, moreH; int moreHSet; /* moreH: the synopsis and faces' height, eased (what comes late moves the rest smoothly) */ Tween moreA, moreY, btnsA, btnsY; Tween posterA, posterX, posterS;
@@ -169,7 +170,12 @@ static void play_best(void) {
 }
 
 /* ---- buttons: Play (best stream on), Trailer, Similar, Library, Reviews, the watched eye ---- */
-enum { B_PLAY, B_TRAILER, B_SIMILAR, B_LIB, B_EYE, B_REVIEWS, B_COLL, B_MARK, B_RATE, B_KINDS }; /* (B_RATE: this fork, the rating 1-10) */
+enum { B_PLAY, B_TRAILER, B_SIMILAR, B_LIB, B_EYE, B_REVIEWS, B_COLL, B_MARK, B_RATE, B_DISMISS, B_KINDS }; /* (B_RATE: this fork, the rating 1-10; B_DISMISS: this fork, out of Continue Watching) */
+/* (this fork) Dismiss: there while the title is in Continue Watching, looked up again only when the library or Trakt's
+   pauses move. Used, it keeps its place and says so until the page is left: nothing else comes under the focus */
+static void cw_look(void) {
+  unsigned lv = lib_version(), tv = tw_ver(); if (D.cwSeen && D.cwLv == lv && D.cwTv == tv) return;
+  D.cwSeen = 1; D.cwLv = lv; D.cwTv = tv; D.cwOn = lib_cw_find(ID(), NULL); if (D.cwOn) D.cwGone = 0; }
 static void btn_label_now(int kind, char *out, size_t cap, const char **icon) {
   switch (kind) {
     case B_PLAY: { cJSON *lb = lib_get(ID()); int rs = js_num(js_obj(lb, "state"), "timeOffset", 0) > 60000; *icon = "play"; snprintf(out, cap, "%s", T(rs ? "Resume" : "Play")); break; }
@@ -178,6 +184,7 @@ static void btn_label_now(int kind, char *out, size_t cap, const char **icon) {
     case B_MARK: { int m = taste_mark(ID()); *icon = taste_mark_icon(m); snprintf(out, cap, "%s", m == TASTE_NONE ? T("Like it?") : taste_mark_name(m)); break; } /* Love, Like, Not for me, or none yet */
     case B_RATE: { char im[48]; extern const char *detail_rate_key(char *, size_t); int r = tw_rating(detail_rate_key(im, sizeof im)); *icon = "star"; if (r) snprintf(out, cap, "%d/10", r); else snprintf(out, cap, "%s", T("Rating")); break; }
     case B_REVIEWS: *icon = "reviews"; snprintf(out, cap, "%s", T("Reviews")); break;
+    case B_DISMISS: *icon = D.cwOn ? "close" : "check"; snprintf(out, cap, "%s", T(D.cwOn ? "Dismiss" : "Dismissed")); break;
     case B_COLL: { char nb[16]; snprintf(nb, sizeof nb, "%d", D.collN); *icon = "collection"; snprintf(out, cap, "%s · %s", D.collName[0] ? D.collName : T("Collection"), nb); break; } /* its name and how many films */
     case B_LIB: { int on = lib_has(ID()); *icon = on ? "check" : "plus"; snprintf(out, cap, "%s", T(on ? "In Library" : "Library")); break; }
     default: { int w = watched_now(); *icon = w ? "eyeOff" : "eye"; snprintf(out, cap, "%s", T(w ? "Mark as unwatched" : "Mark as watched")); }
@@ -221,8 +228,9 @@ static void mk_set(int j) { char im[32]; if (j < 0 || j >= nseg()) return;
  if (j == 0) { fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = 0; eye_toggle(); return; } /* (Watched: the title's, or the episode's in its reviews) */
   if (!imdb_of(im, sizeof im)[0]) return; int m = taste_mark(im) == MKS[j - 1] ? TASTE_NONE : MKS[j - 1]; sound_play(SND_TOGGLE); fpill_press(&D.pill); mkPopAt = app_now(); mkPopJ = j; /* (the focus pill presses as Play's does) */ taste_set_mark(im, D.p.it.type, m); D.ver++; app_refresh_boards(); }
 static void make_btns(void) {
-  char im[32]; int kinds[MAXBTN], n = 0;
+  char im[32]; int kinds[MAXBTN], n = 0, fk = D.btnIdx < D.nbtn ? D.btn[D.btnIdx].kind : -1; cw_look();
   kinds[n++] = B_PLAY; /* always: the best stream on, it plays it (held: all of them); off, it opens the list */
+  if ((D.cwOn || D.cwGone) && !revpanel_page_episode(NULL)) kinds[n++] = B_DISMISS; /* (this fork: the whole title's, so not in an episode's page) */
   if (trailer_available(D.meta, ID())) kinds[n++] = B_TRAILER;
   if (D.collKey[0] && D.collN >= 2) kinds[n++] = B_COLL; /* (in a collection: before Similar) */
   kinds[n++] = B_SIMILAR; kinds[n++] = B_LIB; if (imdb_of(im, sizeof im)[0] && is_series()) kinds[n++] = B_REVIEWS; /* (a film: Down reaches its reviews; a series' Down is its episodes) */
@@ -230,7 +238,7 @@ static void make_btns(void) {
   int same = n == D.nbtn; for (int i = 0; same && i < n; i++) same = D.btn[i].kind == kinds[i];
   if (!same) { /* the buttons change (a trailer or the reviews became known): laid out again in place */
     for (int i = 0; i < n; i++) { Btn *b = &D.btn[i]; int keep = i < D.nbtn ? 1 : 0; float x = keep ? b->x.v : (i ? D.btn[i - 1].x.v + BD + BG : 0); memset(b, 0, sizeof *b); b->kind = kinds[i]; qt_set(&b->x, x); }
-    D.nbtn = n; }
+    D.nbtn = n; for (int i = 0; i < n; i++) if (kinds[i] == fk) D.btnIdx = i; } /* (this fork: the focus stays on its button when one comes in before it) */
   if (D.btnIdx >= D.nbtn) D.btnIdx = D.nbtn - 1;
 }
 static Item meta_item(void) { Item it; memset(&it, 0, sizeof it); if (D.meta) sb_fill_item(&it, D.meta, D.p.it.type); else it = D.p.it; snprintf(it.id, sizeof it.id, "%s", ID()); snprintf(it.type, sizeof it.type, "%s", D.p.it.type); if (!it.name[0]) snprintf(it.name, sizeof it.name, "%s", D.p.it.name); return it; }
@@ -256,6 +264,7 @@ static void btn_act(int kind) {
   else if (kind == B_SIMILAR) { DetailParams p; memset(&p, 0, sizeof p); p.it = meta_item(); app_go(SCR_SIM, &p, 0); }
   else if (kind == B_COLL) { DetailParams p; memset(&p, 0, sizeof p); snprintf(p.it.type, sizeof p.it.type, "collection"); snprintf(p.it.id, sizeof p.it.id, "coll:%s", D.collKey); snprintf(p.it.name, sizeof p.it.name, "%s", D.collName); snprintf(p.it.videoId, sizeof p.it.videoId, "%s", ID()); app_go(SCR_SIM, &p, 0); } /* (videoId: the film it was opened from) */
   else if (kind == B_LIB) { Item it = meta_item(); int was = lib_has(it.id); sound_play(SND_TOGGLE); cwmenu_fx_lib(!was, &it); lib_toggle(&it); app_refresh_boards(); } /* the chip, as from a card's menu */
+  else if (kind == B_DISMISS) { if (lib_cw_dismiss(ID())) { D.cwGone = 1; sound_play(SND_TOGGLE); app_refresh_boards(); detail_refresh_watched(); } } /* (said "Dismissed": OK again does nothing) */
   else if (kind == B_EYE) eye_toggle();
   else if (kind == B_RATE) rate_ok();
   else if (kind == B_REVIEWS) show_reviews();
@@ -340,6 +349,7 @@ const char *detail_rate_key(char *b, size_t cap);
 static void dc_check(void) {
   unsigned f = app_frame(); if (f != DC.frame || !DC.ok) { DC.frame = f; DC.mnNow = (long)(time(NULL) / 60); }
   { static int epO = -1; int eo = revpanel_page_episode(NULL); if (eo != epO) { epO = eo; mkOpen = 0; rEdit = 0; if (D.meta) make_btns(); } } /* (this fork) an episode opened or closed: the Rating button comes or goes */
+  { int on = D.cwOn; cw_look(); if (on != D.cwOn) { make_btns(); DC.ok = 0; } } /* (this fork) it came into Continue Watching, or left it: Dismiss too */
   { static char rk[48]; static int rv = -1; char k[48]; detail_rate_key(k, sizeof k); int v = k[0] ? tw_rating(k) : 0; /* (this fork) the rating's words follow the episode open: another episode, or its rating changed, says its own */
     if (DC.ok && (v != rv || strcmp(k, rk))) { snprintf(rk, sizeof rk, "%s", k); rv = v; btn_label_now(B_RATE, DC.btnLbl[B_RATE], sizeof DC.btnLbl[B_RATE], &DC.btnIcon[B_RATE]); DC.btnW[B_RATE] = text_width(DC.btnLbl[B_RATE], 26, 600, 0); } }
   if (DC.ok && DC.ver == D.ver && DC.lv == lib_version() && DC.lg == i18n_gen() && DC.mn == DC.mnNow && DC.tv == taste_version()) return;
@@ -480,7 +490,7 @@ static void enter(const void *pp) { rEdit = 0; mkOpen = 0; mkPopJ = -1; mkPopAt 
   if (pp) D.p = *(const DetailParams *)pp;
   if (pp && !strncmp(D.p.it.id, "tt", 2)) { taste_quiet(D.p.it.id, D.p.it.type, TQ_PAGE); taste_row_opened(D.p.it.id); } /* (a page opened again and again without playing: a little interest) */
   if (!strncmp(D.p.it.id, "tt", 2)) { parental_get(D.p.it.id, NULL, NULL); rating_get(D.p.it.type, D.p.it.id, rating_ahead, NULL); } /* (the viewer notice's data, ahead of Play) */
-  D.gen++; D.ver++; D.openAt = app_now(); D.zone = 0; D.btnIdx = 0; D.nbtn = 0; D.nppl = 0; D.pIdx = 0; D.nfacts = 0; D.collKey[0] = 0; D.collN = 0; D.collIx = -1; D.collName[0] = 0; D.facts[2][0] = 0; D.collVer = 0; D.hadPpl = 0; faces_cancel();
+  D.gen++; D.ver++; D.openAt = app_now(); D.zone = 0; D.btnIdx = 0; D.nbtn = 0; D.cwOn = D.cwGone = D.cwSeen = 0; D.nppl = 0; D.pIdx = 0; D.nfacts = 0; D.collKey[0] = 0; D.collN = 0; D.collIx = -1; D.collName[0] = 0; D.facts[2][0] = 0; D.collVer = 0; D.hadPpl = 0; faces_cancel();
   if (D.meta) cJSON_Delete(D.meta); D.meta = NULL; if (D.pend) cJSON_Delete(D.pend); D.pend = NULL; free(D.watched); D.watched = NULL;
   memset(&D.tw, 0, sizeof D.tw); D.tgen = tmdb_generation(); D.locDone = 0;
   for (int i = 0; i < D.nseasons; i++) free(D.seasons[i].eps); D.nseasons = 0; D.eps = NULL; D.neps = 0; D.sPending = 0;
