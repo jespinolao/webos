@@ -211,8 +211,12 @@ static const WR *w_find(const char *id, int kind, unsigned k) { if (!WM || !WM->
 long long mdbw_movie(const char *id) { if (!key[0]) return 0; const WR *r = w_find(id, 0, 0); return r ? (r->at > 0 ? r->at : 1) : 0; }
 int mdbw_show(const char *id) { if (!key[0] || !WM || !is_tt(id)) return 0; /* (the first entry of that id: the array is sorted by id) */
   int lo = 0, hi = WM->n; while (lo < hi) { int m = (lo + hi) / 2; if (strcmp(WM->r[m].id, id) < 0) lo = m + 1; else hi = m; } return lo < WM->n && !strcmp(WM->r[lo].id, id) && WM->r[lo].kind > 0; }
+/* a season's own entry: MDBList makes it with the first episode watched of that season, dated then: "something of it",
+   never all of it. It stands for the season's episodes only while none of them has an entry (marked whole on the website) */
+static int season_eps(const char *id, unsigned season) { WR q; memset(&q, 0, sizeof q); snprintf(q.id, sizeof q.id, "%s", id); q.kind = 1; q.k = season << 16;
+  int lo = 0, hi = WM->n; while (lo < hi) { int m = (lo + hi) / 2; if (cmp_wr(&WM->r[m], &q) < 0) lo = m + 1; else hi = m; } return lo < WM->n && !strcmp(WM->r[lo].id, id) && WM->r[lo].kind == 1 && WM->r[lo].k >> 16 == season; }
 long long mdbw_ep(const char *id, int season, int episode) { if (!key[0] || season < 0 || episode < 0) return -1;
-  const WR *r = w_find(id, 1, (unsigned)season << 16 | (unsigned)episode); if (r) return r->at; r = w_find(id, 2, (unsigned)season); return r ? r->at : -1; }
+  const WR *r = w_find(id, 1, (unsigned)season << 16 | (unsigned)episode); if (r) return r->at; r = w_find(id, 2, (unsigned)season); return r && !season_eps(id, (unsigned)season) ? r->at : -1; }
 int mdbw_rating(const char *id, long long *at) { *at = key[0] && WRt ? WS.rAt : 0; if (!*at || !nwr || !id || strncmp(id, "tt", 2) || strlen(id) >= sizeof(((RR *)0)->id)) return 0; RR q; snprintf(q.id, sizeof q.id, "%s", id); const RR *r = bsearch(&q, WRt, (size_t)nwr, sizeof q, cmp_rr); return r ? r->r : 0; }
 int mdbw_plays(const TwPlay **out) { *out = WP; return key[0] ? nwp : 0; } /* (these are asked often, per card: the key as last read, the tick reads it again) */
 void mdbw_play_drop(long long pid) {

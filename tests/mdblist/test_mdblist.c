@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 #include <unistd.h>
 #include <sys/stat.h>
 
@@ -14,11 +15,16 @@ static char dataDir[200], person[16] = ""; static int (*phoneFn)(const char *); 
 const char *store_data_dir(void) { return dataDir; }
 void profiles_person_file(const char *base, char *out, size_t cap) { if (!person[0]) snprintf(out, cap, "%s", base); else snprintf(out, cap, "mdblist-%s.key", person); }
 void httpd_set_mdblist_handler(int (*fn)(const char *key)) { phoneFn = fn; }
-unsigned char *net_fetch_sync_hdr(const char *url, const char *h, size_t *len, int *status, int ms) { (void)h; (void)ms; *len = 0; *status = strstr(url, "/user?apikey=") ? userStatus : 404; return NULL; }
+static const char *webActs, *webSeen; /* what MDBList answers to the read back: its last activities, what was watched */
+unsigned char *net_fetch_sync_hdr(const char *url, const char *h, size_t *len, int *status, int ms) { (void)h; (void)ms; *len = 0; *status = strstr(url, "/user?apikey=") ? userStatus : 404;
+  const char *a = strstr(url, "/sync/last_activities?") ? webActs : strstr(url, "/sync/watched?") ? webSeen : NULL; if (!a) return NULL; *status = 200; *len = strlen(a); return (unsigned char *)strdup(a); }
 typedef struct { char url[300], body[2000]; NetCb cb; void *ud; } Req; static Req R[64]; static int nr;
 unsigned net_post_hdr_t(const char *url, const char *body, const char *ct, const char *h, int ms, NetCb cb, void *ud) { Req *r = &R[nr++]; snprintf(r->url, sizeof r->url, "%s", url); snprintf(r->body, sizeof r->body, "%s", body); r->cb = cb; r->ud = ud; return 1; }
-/* the read back's: a thread, its answers handed back on the next frame (none here: the tests drive the queue and marks) */
-unsigned net_file(const char *p, NetCb cb, void *ud) { return 1; } int player_open(void) { return 0; } double app_now(void) { return 0; } void plat_thread_background(int n) {}
+/* the read back's: a thread, its answer handed back on the next frame (read_back) */
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static NetCb backCb; static void *backUd; static double clk;
+unsigned net_file(const char *p, NetCb cb, void *ud) { (void)p; pthread_mutex_lock(&mu); backCb = cb; backUd = ud; pthread_mutex_unlock(&mu); return 1; }
+int player_open(void) { return 0; } double app_now(void) { return clk; } void plat_thread_background(int n) {}
+static void handed_back(void) { for (int w = 0; w < 400; w++) { pthread_mutex_lock(&mu); NetCb c = backCb; void *u = backUd; backCb = NULL; pthread_mutex_unlock(&mu); if (c) { c(200, NULL, 0, u); return; } usleep(5000); } }
 static cJSON *nodes; cJSON *store_node(const char *k) { return cJSON_GetObjectItemCaseSensitive(nodes, k); } void store_set_node(const char *k, cJSON *n) { if (!nodes) nodes = cJSON_CreateObject(); cJSON_DeleteItemFromObjectCaseSensitive(nodes, k); cJSON_AddItemToObject(nodes, k, n); }
 const char *T(const char *x) { return x; } unsigned net_get(const char *u, NetCb cb, void *ud) { return 0; } /* (Home's rows: not driven here) */
 static void answer(int st) { Req *r = &R[nr - 1]; if (r->cb) { NetCb c = r->cb; r->cb = NULL; c(st, NULL, 0, r->ud); } }
@@ -58,6 +64,19 @@ int main(void) {
   mdblist_rate("tt0000003", 1, 1, 5, 8); CHECK(!strcmp(R[nr - 1].body, "{\"shows\":[{\"ids\":{\"imdb\":\"tt0000003\"},\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":5,\"rating\":8}]}]}]}"), "an episode rated: %s", R[nr - 1].body); n0 = nr - 1;
   mdblist_rate("tt0000001", 0, -1, 0, 0); CHECK(nr == n0 + 2 && strstr(R[nr - 1].url, "/sync/ratings/remove?apikey=") && !strcmp(R[nr - 1].body, "{\"movies\":[{\"ids\":{\"imdb\":\"tt0000001\"}}]}"), "a rating taken away: %s", R[nr - 1].body);
   n0 = nr; mdblist_rate("kitsu:1", 0, -1, 0, 7); CHECK(nr == n0, "not an IMDb id: nothing sent");
+  /* read back: with the first episode watched of a season MDBList makes the season an entry of its own, dated then. It
+     says that something of it was watched, never all of it (one episode of a new season marked the whole season) */
+  webActs = "{\"watched_at\":\"2026-12-26T15:28:00Z\",\"episode_watched_at\":\"2026-12-26T15:28:00Z\",\"season_watched_at\":\"2026-12-26T15:28:00Z\"}";
+  webSeen = "{\"movies\":[],\"shows\":[],\"seasons\":[{\"last_watched_at\":\"2026-12-26T15:28:00Z\",\"season\":{\"number\":1,\"show\":{\"ids\":{\"imdb\":\"tt0000005\"}}}},"
+    "{\"last_watched_at\":\"2026-12-26T16:00:00Z\",\"season\":{\"number\":3,\"show\":{\"ids\":{\"imdb\":\"tt0000005\"}}}}],\"episodes\":[{\"last_watched_at\":\"2026-12-26T15:28:00Z\",\"episode\":{\"season\":1,\"number\":1,\"show\":{\"ids\":{\"imdb\":\"tt0000005\"}}}}],\"pagination\":{\"has_more\":false}}";
+  mdblist_tick(); handed_back(); clk += 10; mdblist_tick(); handed_back();
+  CHECK(mdbw_ep("tt0000005", 1, 1) > 0 && mdbw_show("tt0000005"), "the episode watched: marked, its show started");
+  CHECK(mdbw_ep("tt0000005", 1, 2) < 0 && mdbw_ep("tt0000005", 1, 8) < 0, "one episode watched: the rest of its season is not");
+  CHECK(mdbw_ep("tt0000005", 3, 4) > 0 && mdbw_ep("tt0000005", 2, 1) < 0, "a season there with no episode of it: marked whole; one that is not there: not");
+  /* a disk copy from before has those entries too */
+  put("mdblist-watched.json", "{\"w\":\"before\",\"r\":[[\"tt0000006\",1,65537,1000],[\"tt0000006\",2,1,1000]]}"); webActs = webSeen = NULL;
+  snprintf(person, sizeof person, "p0"); mdblist_on(); snprintf(person, sizeof person, "%s", ""); mdblist_on(); clk += 10; mdblist_tick(); handed_back();
+  CHECK(mdbw_ep("tt0000006", 1, 1) > 0 && mdbw_ep("tt0000006", 1, 2) < 0, "the disk copy: the same");
   /* another person: their own key (none here); back: the first one's again */
   snprintf(person, sizeof person, "p1"); CHECK(!mdblist_on(), "another person: no key of theirs");
   put("mdblist-p1.key", KEY "\n"); snprintf(person, sizeof person, "p2"); mdblist_on(); snprintf(person, sizeof person, "p1"); CHECK(mdblist_on(), "a person's own file: read when they are in use");
